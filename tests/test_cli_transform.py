@@ -1,6 +1,8 @@
 """`groovebin transform` on files the test builds: the selection and operations land, and everything else
 comes back as the Song it was."""
 
+import random
+
 from transform_fixture import NOTES, build, mid, run
 
 from groovebin.events import Note
@@ -134,3 +136,17 @@ def test_the_written_file_reads_back_to_the_notes_the_transform_made(tmp_path, c
                        [Operation("velocity", "add", 10), Operation("length", "set", 240)])
     fields = lambda part: [(n.tick, n.pitch, n.velocity, n.length) for n in part.notes]  # noqa: E731
     assert fields(read(out.read_bytes()).tracks[0]) == fields(wanted)
+
+
+def test_consecutive_ops_with_no_map_are_one_pass_over_the_notes(tmp_path, capsys):
+    """Two random operations draw note by note in one pass; run as two passes the same seed gives other notes."""
+    src, out = build(tmp_path / "in.mid", NOTES), tmp_path / "out.mid"
+    rc, text, _ = run(capsys, "transform", src, "-o", out, "--op", "random:velocity=20", "--op", "random:length=50",
+                      "--seed", "7")
+    assert rc == 0, text
+    part = read(src.read_bytes()).tracks[0]
+    ops = [Operation("velocity", "random", 20), Operation("length", "random", 50)]
+    fields = lambda p: [(n.tick, n.pitch, n.velocity, n.length) for n in p.notes]  # noqa: E731
+    rng = random.Random(7)
+    apart = apply_all(apply_all(part, None, ops[:1], seed=rng), None, ops[1:], seed=rng)
+    assert fields(read(out.read_bytes()).tracks[0]) == fields(apply_all(part, None, ops, seed=7)) != fields(apart)

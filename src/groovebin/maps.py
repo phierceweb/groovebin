@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping
-from typing import Any
+from typing import Any, cast
 from dataclasses import dataclass, replace
 from functools import cache
 from importlib.resources import files
@@ -136,7 +136,7 @@ def _translated_keys(part: Part) -> Iterator[tuple[int, int]]:
         yield n.pitch, n.channel
     for e in part.events:
         if e.data[0] & 0xF0 == POLYTOUCH:
-            yield e.pitch, e.channel
+            yield e.pitch, cast(int, e.channel)   # a channel message has one
 
 
 def landings(part: Part, src: str, dst: str, *, channels: Iterable[int] | None = None,

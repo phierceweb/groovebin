@@ -7,6 +7,7 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass
 from itertools import pairwise
+from typing import cast
 
 from ..events import Note
 from ..harmony import Chord, Span
@@ -24,6 +25,7 @@ NO_APPROACH = "approach notes are not written with a push, roots only or a rest 
 
 @dataclass(frozen=True)
 class BassLine:
+    """A line and what went into it; ``pushes`` is the notes a push moved to another pitch class, None with no push."""
     notes: tuple[Note, ...]
     on_kicks: int
     on_changes: int
@@ -36,7 +38,8 @@ class BassLine:
 def _degree(chord: Chord, rng: random.Random) -> int:
     targets = {"root": chord.root, "fifth": chord.fifth, "third": chord.third, "seventh": chord.seventh}
     kind = rng.choices(list(DEGREES), weights=list(DEGREES.values()))[0]
-    return chord.root if targets[kind] is None else targets[kind]
+    target = targets[kind]
+    return chord.root if target is None else target
 
 
 def _nearest(pc: int, previous: int | None, register: tuple[int, int]) -> int:
@@ -84,10 +87,11 @@ def bass_line(kicks: list[tuple[int, int]], snares: list[int], spans: list[Span]
         return next((s for s in spans if s.start <= tick < s.end), None) or next(
             (s for s in spans if 0 < s.start - tick <= window), None)
 
-    runs, begins = {}, {}
+    runs: dict[int, int] = {}
+    begins: dict[int, int] = {}
     for s in reversed(spans):
         runs[s.start] = runs.get(s.end, s.end)
-    for before, s in pairwise([None, *spans]):
+    for before, s in zip([None, *spans], spans, strict=False):
         begins[s.start] = begins[before.start] if before and before.end == s.start else s.start
     changes = [s for i, s in enumerate(spans) if i == 0 or s.chord.lowest != spans[i - 1].chord.lowest]
     onsets: dict[int, tuple[int, str | None]] = {}
@@ -111,14 +115,16 @@ def bass_line(kicks: list[tuple[int, int]], snares: list[int], spans: list[Span]
         starts.add(s.start if s.start in onsets else min((t for t in onsets if s.start <= t < held), default=s.start))
     planned: list[tuple[int, int, int]] = []
     for tick in sorted(onsets):
-        span = at(tick)
+        span = cast(Span, at(tick))   # every onset is inside a chord
         pc = span.chord.lowest if tick in starts or root_only else _degree(span.chord, rng)
         planned.append((tick, pc, onsets[tick][0]))
-    moved = set()
+    moved: set[int] = set()
+    pushed = 0
     for s in changes[1:] if push else ():
         hit = [i for i, (tick, _pc, _v) in enumerate(planned)
                if s.start - ppq // 2 - window <= tick < s.start and tick not in starts and tick not in moved
-               and begins[at(tick).start] == begins[s.start]]
+               and begins[cast(Span, at(tick)).start] == begins[s.start]]
+        pushed += sum(1 for i in hit if planned[i][1] != s.chord.lowest)
         for i in hit:
             planned[i] = (planned[i][0], s.chord.lowest, planned[i][2])
         moved.update(planned[i][0] for i in hit)
@@ -130,15 +136,15 @@ def bass_line(kicks: list[tuple[int, int]], snares: list[int], spans: list[Span]
         if rng.random() >= approach or any(s.start - 2 * (ppq // 4) <= t < s.start for t, _pc, _v in planned):
             continue
         step = rng.choices(list(APPROACHES), weights=list(APPROACHES.values()))[0]
-        before = max(((t, v) for t, _pc, v in planned if t < s.start), default=(0, CHANGE_VELOCITY))[1]
-        planned.append((s.start - lead, (s.chord.lowest + step) % 12, round(before * APPROACH_SHARE)))
+        prior = max(((t, v) for t, _pc, v in planned if t < s.start), default=(0, CHANGE_VELOCITY))[1]
+        planned.append((s.start - lead, (s.chord.lowest + step) % 12, round(prior * APPROACH_SHARE)))
         approaches += 1
     planned.sort()
     notes, previous = [], None
     for i, (tick, pc, velocity) in enumerate(planned):
         pitch = _nearest(pc, previous, register)
         following = planned[i + 1][0] if i + 1 < len(planned) else end
-        length = min(following - tick, 2 * ppq, max(runs[at(tick).start] - tick, 1))
+        length = min(following - tick, 2 * ppq, max(runs[cast(Span, at(tick)).start] - tick, 1))
         notes.append(Note(tick, length, CHANNEL, pitch, min(max(velocity, 1), 127)))
         previous = pitch
     mutes = [t for t in sorted(set(snares)) if any(s.start <= t < s.end for s in spans)
@@ -148,4 +154,4 @@ def bass_line(kicks: list[tuple[int, int]], snares: list[int], spans: list[Span]
     sources = [source for _v, source in onsets.values()]
     return BassLine(tuple(sorted(notes, key=lambda n: (n.tick, n.pitch))), sources.count("kick"), len(changes) - 1,
                     approaches, len(mutes) if mute is not None else 0,
-                    sources.count("snare") if snare_hits is not None else None, len(moved) if push else None)
+                    sources.count("snare") if snare_hits is not None else None, pushed if push else None)

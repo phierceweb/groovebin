@@ -82,7 +82,7 @@ def test_usage_names_every_command_and_flag():
 
 def abbreviation_hits(root: Path = ROOT) -> list[str]:
     """Lines in shipped text that shorten Addictive Drums 2 to its three-character form."""
-    short = re.compile(r"\b" + "A" + "D2" + r"\b")
+    short = re.compile(r"\b" + "A" + "D2" + r"\b", re.IGNORECASE)
     paths = [*root.glob("*.md"), *(root / "docs").glob("*.md"), *(root / "src").rglob("*.py"),
              *(root / "src").rglob("*.json"), *(root / "tests").rglob("*.py")]
     return [f"{p.relative_to(root)}:{i}" for p in sorted(paths) if p.name != "CLAUDE.md"
@@ -95,8 +95,8 @@ def test_nothing_shipped_shortens_the_plugins_name():
 
 def test_the_abbreviation_check_finds_one(tmp_path):
     (tmp_path / "src").mkdir()
-    (tmp_path / "src" / "x.py").write_text("MAP = 'A" + "D2'\n")
-    assert abbreviation_hits(tmp_path) == ["src/x.py:1"]
+    (tmp_path / "src" / "x.py").write_text("MAP = 'A" + "D2'\nkit = a" + "d2\n")
+    assert abbreviation_hits(tmp_path) == ["src/x.py:1", "src/x.py:2"]
 
 
 def test_tracked_docs_link_only_to_files_that_ship():

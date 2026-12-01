@@ -3,6 +3,26 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [0.10.0] — 2026-11-30
+
+### Added
+- Python 3.14: tested in CI and named in the classifiers.
+- `transforms.PresetValue` and `library.search.Filters`: the types of a preset's value and of the search filters.
+- `accent` measured on Logic's Drummer: the usage page gives its median and middle half over the 20 acoustic styles.
+
+### Changed
+- The type annotations are checked with mypy, in CI and before a release. The signatures that moved to match the
+  code: `Part` and `Song` take any iterable; `harmony.chart` returns chords only unless `rests=True`;
+  `chart_spans` and `transforms.laid` take any sequence of bars; `transforms.retimed` returns a list of what it
+  was given; `Operation.value` and `transforms.apply`'s value are a number, a pair or None; a preset's value in
+  `parse_value`, `operations` and `run` is a `PresetValue`; `velocity_band` checks any value and returns the
+  pair as a sequence of numbers; `library.sidecar.chords` and `read_beside` give None for an open last chord's
+  end; `search`, `similar` and `full_rows` name the filters they take, so a dict of filters is typed `Filters`.
+- `bass --chords` with only rests over the drums' bars is refused as a chart of rests.
+
+### Fixed
+- `bass --push`: the report's push count leaves out a note that was already on the new bass note.
+
 ## [0.9.0] — 2026-11-24
 
 ### Added

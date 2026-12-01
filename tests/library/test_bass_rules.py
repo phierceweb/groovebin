@@ -2,21 +2,10 @@
 approach notes into changes, voice-led octaves and legato lengths."""
 
 import pytest
+from bass_fixture import BAR, PPQ, kicks, rested, spans
 
-from groovebin.harmony import Chord, chart, chart_spans
+from groovebin.harmony import Chord
 from groovebin.library.bass_rules import APPROACH_RATE, APPROACHES, bass_line
-from groovebin.timing import MeterMap
-
-PPQ, BAR = 960, 3840
-FOUR = MeterMap(PPQ, ((0, 4, 4),))
-
-
-def kicks(*ticks, velocity=100):
-    return [(t, velocity) for t in ticks]
-
-
-def spans(text, bars=2):
-    return chart_spans(chart(text), FOUR, bars)
 
 
 def test_a_note_on_every_kick_and_the_root_on_the_first():
@@ -134,25 +123,6 @@ def test_mutes_and_snare_notes_do_not_go_together():
         bass_line(kicks(0), [960], spans("Am", 1), PPQ, seed=1, snare_hits=[(960, 90)], mute=15)
 
 
-def test_a_push_plays_the_new_chord_in_the_last_eighth():
-    args = dict(seed=1, approach=0, root_only=True)
-    plain = bass_line(kicks(0, BAR - 480, BAR), [], spans("| Am | F |"), PPQ, **args)
-    pushed = bass_line(kicks(0, BAR - 480, BAR), [], spans("| Am | F |"), PPQ, push=True, **args)
-    assert [n.pitch % 12 for n in plain.notes] == [9, 9, 5]
-    assert [n.pitch % 12 for n in pushed.notes] == [9, 5, 5]
-    assert [n.tick for n in pushed.notes] == [n.tick for n in plain.notes] and pushed.pushes == 1
-
-
-def test_a_push_adds_no_note_and_leaves_earlier_notes_alone():
-    line = bass_line(kicks(0, BAR - 960, BAR), [], spans("| Am | F |"), PPQ, seed=1, approach=0, root_only=True, push=True)
-    assert [(n.tick, n.pitch % 12) for n in line.notes] == [(0, 9), (BAR - 960, 9), (BAR, 5)] and line.pushes == 0
-
-
-def test_a_push_takes_a_stroke_played_just_ahead_of_the_eighth():
-    line = bass_line(kicks(0, BAR - 480 - 30, BAR), [], spans("| Am | F |"), PPQ, seed=1, approach=0, root_only=True, push=True)
-    assert [n.pitch % 12 for n in line.notes] == [9, 5, 5]
-
-
 def test_approach_notes_are_refused_with_a_push_or_a_rest_and_left_out_by_default():
     with pytest.raises(ValueError, match="approach notes are not written"):
         bass_line(kicks(0, BAR), [], spans("| Am | F |"), PPQ, seed=3, approach=0.5, push=True)
@@ -168,24 +138,6 @@ def test_without_a_push_or_a_rest_the_default_rate_is_the_measured_one():
     assert any(bass_line(*args, seed=seed).approaches for seed in range(12))
     assert all(bass_line(*args, seed=seed).notes == bass_line(*args, seed=seed, approach=APPROACH_RATE).notes
                for seed in range(12))
-
-
-def test_a_pushed_change_with_no_stroke_on_it_gets_no_note_of_its_own():
-    args = dict(seed=1, approach=0, root_only=True)
-    plain = bass_line(kicks(0, BAR - 480), [], spans("| Am | F |"), PPQ, **args)
-    pushed = bass_line(kicks(0, BAR - 480), [], spans("| Am | F |"), PPQ, push=True, **args)
-    assert [(n.tick, n.pitch % 12) for n in plain.notes] == [(0, 9), (BAR - 480, 9), (BAR, 5)]
-    assert [(n.tick, n.pitch % 12) for n in pushed.notes] == [(0, 9), (BAR - 480, 5)]
-    assert (pushed.pushes, pushed.on_changes) == (1, 1)
-
-
-def test_a_pushed_change_keeps_the_stroke_that_is_on_it():
-    line = bass_line(kicks(0, BAR - 480, BAR), [], spans("| Am | F |"), PPQ, seed=1, approach=0, root_only=True, push=True)
-    assert [n.tick for n in line.notes] == [0, BAR - 480, BAR]
-
-
-def rested(text, bars=2):
-    return chart_spans(chart(text, rests=True), FOUR, bars)
 
 
 def test_no_note_starts_or_rings_in_a_rest():
@@ -225,22 +177,10 @@ def test_no_mute_lands_in_a_rest():
     assert sorted(n.tick for n in line.notes if n.pitch == 15) == [960]
 
 
-def test_a_note_is_pushed_once_onto_the_first_change_after_it():
-    line = bass_line(kicks(0, 2850), [], spans("| C C C C C C C D E |", 1), PPQ, seed=1, approach=0, push=True)
-    assert [(n.tick, n.pitch % 12) for n in line.notes] == [(0, 0), (2850, 2), (3413, 4)]
-    assert (line.pushes, line.on_changes) == (1, 2)
-
-
 def test_a_chord_after_a_rest_takes_its_bass_note_on_a_first_stroke_in_a_later_bar():
     for seed in range(12):
         line = bass_line(kicks(BAR + 960), [], rested("| - A | A |"), PPQ, seed=seed, approach=0)
         assert [(n.tick, n.pitch % 12) for n in line.notes] == [(BAR + 960, 9)]
-
-
-def test_two_notes_in_one_changes_eighth_are_two_pushes():
-    line = bass_line(kicks(0, BAR - 480, BAR - 240, BAR), [], spans("| Am | F |"), PPQ, seed=1, approach=0,
-                     root_only=True, push=True)
-    assert [n.pitch % 12 for n in line.notes] == [9, 5, 5, 5] and line.pushes == 2
 
 
 def test_a_stroke_just_after_a_chord_starts_plays_on_its_start():
@@ -248,11 +188,6 @@ def test_a_stroke_just_after_a_chord_starts_plays_on_its_start():
     at_change = bass_line(kicks(0, BAR + 20), [], spans("| Am | F |"), PPQ, seed=1, approach=0)
     assert [(n.tick, n.pitch % 12) for n in after_rest.notes] == [(0, 9), (BAR, 9)]
     assert [(n.tick, n.pitch % 12) for n in at_change.notes] == [(0, 9), (BAR, 5)]
-
-
-def test_the_first_note_after_a_rest_keeps_its_chord_and_is_not_pushed():
-    line = bass_line(kicks(BAR + 1720), [], rested("| - A | A D |"), PPQ, seed=1, approach=0, push=True)
-    assert [(n.tick, n.pitch % 12) for n in line.notes] == [(BAR + 1720, 9), (BAR + 1920, 2)] and line.pushes == 0
 
 
 def test_only_the_returning_chord_takes_the_first_strokes_bass_note():
@@ -277,3 +212,27 @@ def test_a_snare_adds_no_note_only_next_to_a_stroke_that_has_one():
     assert [n.tick for n in by_a_kick.notes] == [0, 960, 1160] and (by_a_kick.on_kicks, by_a_kick.on_snares) == (1, 1)
     resting = bass_line(kicks(1925), [], rested("| Am - |", 1), PPQ, seed=1, snare_hits=[(1850, 90)])
     assert [n.tick for n in resting.notes] == [0, 1850] and (resting.on_kicks, resting.on_snares) == (0, 1)
+
+
+@pytest.mark.parametrize("strokes, after", [
+    ([(960, 90), (1080, 120)], [(960, 90), (BAR, 85)]),     # 120 ticks is a 32nd at PPQ 960: the window's edge
+    ([(960, 120), (1080, 90)], [(960, 120), (BAR, 85)]),
+    ([(BAR - 60, 90), (BAR + 60, 120)], [(BAR, 90)]),
+    ([(BAR - 120, 90), (BAR, 120)], [(BAR, 90)]),
+    ([(BAR - 120, 90), (BAR + 120, 110)], [(BAR, 90)]),
+])
+def test_kicks_within_a_32nd_share_the_earlier_ones_note(strokes, after):
+    line = bass_line([(0, 100), *strokes], [], spans("| Am | F |"), PPQ, seed=1, approach=0)
+    assert [(n.tick, n.velocity) for n in line.notes] == [(0, 100), *after]
+
+
+def test_two_kicks_on_one_tick_share_a_note_at_the_lower_velocity():
+    line = bass_line([(0, 100), (BAR, 120), (BAR, 90)], [], spans("| Am | F |"), PPQ, seed=1, approach=0)
+    assert [(n.tick, n.velocity) for n in line.notes] == [(0, 100), (BAR, 90)]
+
+
+def test_a_kick_keeps_the_note_over_a_snare_within_a_32nd():
+    for kick, snare, note in (((960, 90), (1080, 120), (960, 90)), ((1080, 90), (960, 120), (1080, 90))):
+        line = bass_line([(0, 100), kick], [snare[0]], spans("| Am | F |"), PPQ, seed=1, approach=0,
+                         snare_hits=[snare])
+        assert [(n.tick, n.velocity) for n in line.notes] == [(0, 100), note, (BAR, 85)]

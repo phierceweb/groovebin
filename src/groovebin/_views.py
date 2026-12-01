@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Iterable
 
 from .harmony import signature_name
 from .maps import stroke
 from .song import Song, key_map, meter_map, tempo_map
 
 
-def joined(items: list[object]) -> str:
+def joined(items: Iterable[object]) -> str:
     words = [str(i) for i in items]
     return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
 

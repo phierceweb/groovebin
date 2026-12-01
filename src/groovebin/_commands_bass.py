@@ -7,6 +7,7 @@ import json
 import secrets
 from dataclasses import asdict
 from pathlib import Path
+from typing import cast
 
 from pw_foundation.exceptions import InvalidInputError
 from pw_foundation.utils.io import atomic_write_bytes
@@ -18,7 +19,7 @@ from .library.bass_picker import lay, load_bass_bars, pick_bass
 from .library.bass_rules import NO_APPROACH, bass_line
 from .library.bassline import analyze
 from .library.groove import VOICES, rhythm, voices
-from .maps import note_map
+from .maps import NoteMap, note_map
 from .events import Event
 from .midi import write
 from .song import KEY_SIGNATURE, Part, Song, meter_map, rescale
@@ -105,8 +106,7 @@ def _chord_spans(args: argparse.Namespace, meters, bars: int, ppq: int):
     notes = [n for t in song.tracks for n in t.notes if kit is None or not kit.is_keyswitch(n.pitch)]
     if not notes:
         raise InvalidInputError(f"{Path(args.roots_from).name} has no notes to take chords from")
-    notes = rescale(Part(song.ppq, tuple(notes)), ppq).notes
-    spans = roots(notes, meters, bars)
+    spans = roots(rescale(Part(song.ppq, tuple(notes)), ppq).notes, meters, bars)
     return spans, chart_text(spans, meters, bars)
 
 
@@ -168,9 +168,11 @@ def cmd_bass(args: argparse.Namespace) -> int:
             if rate:
                 raise InvalidInputError(NO_APPROACH)
             rate = 0
+        if args.chords is not None and not spans:
+            raise InvalidInputError(f"the chart holds only rests over the {bars} bar(s) of drums: a bassline needs a chord")
         line = bass_line(kicks, [t for t, _v in hits], spans, drum_song.ppq, seed=seed, register=register,
                          approach=rate,
-                         mute=kit.find("keyswitch repeat loud mute") if args.mute else None,
+                         mute=cast(NoteMap, kit).find("keyswitch repeat loud mute") if args.mute else None,
                          snare_hits=hits if args.on == "kick,snare" else None, root_only=args.root_only, push=args.push)
         notes, events, head = line.notes, (), [_views_bass.written(name, bars, line)]
     conductor = tuple(e for t in drum_song.tracks for e in t.events if e.meta_type in CONDUCTOR)

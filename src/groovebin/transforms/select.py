@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import math
 import random
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from typing import TypeGuard, cast
 
 from ..song import Part
 from ..timing import MeterMap, TempoMap
@@ -41,14 +43,14 @@ class Range:
 class Operation:
     field: str
     op: str
-    value: object = None
+    value: float | Sequence[float] | None = None
 
 
-def _is_number(value: object) -> bool:
+def _is_number(value: object) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def velocity_band(value: tuple[int, int]) -> tuple[int, int]:
+def velocity_band(value: object) -> Sequence[float]:
     """A ``LO..HI`` velocity pair, each inside 1-127; HI below LO is a ramp downwards, not an error."""
     if not (isinstance(value, (tuple, list)) and len(value) == 2 and all(_is_number(v) for v in value)):
         raise ValueError(f"a velocity band is a LO..HI pair, not {value!r}")
@@ -68,19 +70,21 @@ def position_ticks(rng: Range, meters: MeterMap, *, start: int = 0) -> Range:
             raise PartWording(f"bar {bound:g} is before bar 1, where a part starts")
     lo, lo_open = rng.lo, rng.lo_open
     if lo is not None:
-        lo = (meters.bar_line(int(lo) + 1) if lo_open else meters.bar_line(int(lo))) - start if whole(lo) else meters.tick(lo) - start
-        lo_open = False if whole(rng.lo) else lo_open
+        on_line = whole(lo)
+        lo = (meters.bar_line(int(lo) + 1) if lo_open else meters.bar_line(int(lo))) - start if on_line else meters.tick(lo) - start
+        lo_open = False if on_line else lo_open
     hi, hi_open = rng.hi, rng.hi_open
     if hi is not None:
-        hi = (meters.bar_line(int(hi)) if hi_open else meters.bar_line(int(hi) + 1)) - start if whole(hi) else meters.tick(hi) - start
-        hi_open = True if whole(rng.hi) else hi_open
+        on_line = whole(hi)
+        hi = (meters.bar_line(int(hi)) if hi_open else meters.bar_line(int(hi) + 1)) - start if on_line else meters.tick(hi) - start
+        hi_open = True if on_line else hi_open
     return Range(lo, hi, lo_open, hi_open, rng.outside)
 
 
 def time_ticks(rng: Range, tempos: TempoMap, *, ppq: int, start: int = 0) -> Range:
     """A position Range in whole milliseconds from the song's start as ticks from ``start``. A note is at its tick's
     time to the millisecond (`TempoMap.milliseconds`), so a time holds every tick that reads as it."""
-    def first(ms: int | None, past: bool) -> int | None:
+    def first(ms: float | None, past: bool) -> int | None:
         if ms is None:
             return None
         if not isinstance(ms, int):
@@ -124,7 +128,8 @@ def _checked(o: Operation) -> None:
             raise ValueError(f"crescendo takes a LO..HI pair, not {o.value!r}")
     elif not _is_number(o.value):
         raise ValueError(f"{o.op} {o.field} takes a number, not {o.value!r}")
-    if o.op == "random" and o.value < 0:
+    number = cast(float, o.value)   # one for every operation but reverse and crescendo, by the checks above
+    if o.op == "random" and number < 0:
         raise ValueError("random takes a spread of 0 or more")
     if o.op in ("crescendo", "reverse") and o.field == "channel":
         raise ValueError(f"{o.op} {'ramps' if o.op == 'crescendo' else 'mirrors'} "
@@ -132,9 +137,9 @@ def _checked(o: Operation) -> None:
     if o.op == "exp":
         if o.field != "velocity":
             raise ValueError("exp is a velocity curve; use mul on another field")
-        if o.value <= 0:
-            raise ValueError(f"an exp curve of {o.value:g} is not a number above 0")
-    if o.op == "quantize" and o.value < 1:
+        if number <= 0:
+            raise ValueError(f"an exp curve of {number:g} is not a number above 0")
+    if o.op == "quantize" and number < 1:
         raise ValueError("quantize takes a grid of 1 tick or more")
     if o.op == "crescendo" and o.field == "velocity":
         velocity_band(o.value)
@@ -142,7 +147,7 @@ def _checked(o: Operation) -> None:
 
 def _operated(o: Operation, x: float, tick: int, span: dict[str, tuple[int, int]], rng: random.Random,
               meters: MeterMap | None = None, start: int = 0) -> float:
-    v = o.value
+    v = cast(float, o.value)   # `_checked` has passed the operation
     if o.op == "set":
         return v
     if o.op == "add":
@@ -164,7 +169,7 @@ def _operated(o: Operation, x: float, tick: int, span: dict[str, tuple[int, int]
             return max(rounded(x / v), 1) * v
         return rounded(x / v) * v
     if o.op == "crescendo":
-        lo, hi = v
+        lo, hi = cast(Sequence[float], o.value)
         first, last = span["tick"]
         return lo if last == first else lo + (hi - lo) * (tick - first) / (last - first)
     if o.op == "exp":
@@ -212,7 +217,8 @@ def apply_all(part: Part, mask: Mask | None, operations: list[Operation], *, see
     return replace(part, notes=tuple(notes))
 
 
-def apply(part: Part, mask: Mask | None, *, field: str, op: str, value: object = None, seed: int | random.Random = 0,
+def apply(part: Part, mask: Mask | None, *, field: str, op: str, value: float | Sequence[float] | None = None,
+          seed: int | random.Random = 0,
           meters: MeterMap | None = None, start: int = 0) -> Part:
     """One operation on the selected notes; see `apply_all`."""
     return apply_all(part, mask, [Operation(field, op, value)], seed=seed, meters=meters, start=start)

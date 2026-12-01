@@ -26,6 +26,7 @@ Do:
 - Catch `ValueError` for anything the library refuses: malformed files (`midi.MidiFileError`, a subclass), out-of-range values, unknown map names. Expect `OSError` for a folder or index that is not there, `OverflowError` for a tick past what the index stores, and `sqlite3.Error` from a damaged index.
 - Treat every function as pure: a transform returns a new `Part`, and `maps.remap` a new `Part` with a count of the notes that had no counterpart; each leaves its input alone, so you can keep both.
 - Pass seeds for anything random (`generate`, `bass_line`, humanize presets). The same inputs and seed give the same result.
+- Run your type checker against it. The package ships `py.typed` and mypy checks its own annotations, so a signature says what the function takes and returns.
 
 Do not:
 - Expect logging, printing or environment reads below the command line. The library says nothing; `library.default_db(cache_home)` takes the cache folder from you instead of reading `XDG_CACHE_HOME`.

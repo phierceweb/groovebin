@@ -7,6 +7,7 @@ import re
 import sqlite3
 from collections.abc import Iterable
 from pathlib import Path
+from typing import TypedDict, Unpack
 
 from .groove import SUBDIVISIONS, Bar, distance, from_json
 from .index import COLUMNS, SCHEMA
@@ -23,6 +24,30 @@ DECIMALS = 3
 SHOWN_GROUPS = 5
 MAX_QUERY_BARS = 16
 RANGES = ("tempo", "swing", "intensity", "density", "syncopation", "swing8", "swing16", "lag", "accent", "changes")
+
+
+class Filters(TypedDict, total=False):
+    """What `search`, `similar` and `full_rows` filter on; each of the `RANGES` in `parse_range` syntax."""
+    category: str | None
+    meter: str | None
+    fill: bool | None
+    beat: bool | None
+    group: str | None
+    variant: str | None
+    library: str | None
+    role: str | None
+    subdivision: str | None
+    quality: str | None
+    tempo: str | None
+    swing: str | None
+    intensity: str | None
+    density: str | None
+    syncopation: str | None
+    swing8: str | None
+    swing16: str | None
+    lag: str | None
+    accent: str | None
+    changes: str | None
 
 
 def _half(digits: str) -> float:
@@ -73,7 +98,8 @@ def _where(*, category: str | None = None, meter: str | None = None, fill: bool 
            **ranges: str | None) -> tuple[str, list]:
     if unknown := sorted(set(ranges) - set(RANGES)):
         raise TypeError(f"no filter {', '.join(unknown)}")
-    where, args = ["error IS NULL"], []
+    where: list[str] = ["error IS NULL"]
+    args: list[str | float] = []
     if subdivision is not None:
         if subdivision not in SUBDIVISIONS:
             raise ValueError(f"no subdivision {subdivision!r}: {', '.join(SUBDIVISIONS[:-1])} or {SUBDIVISIONS[-1]}")
@@ -92,10 +118,10 @@ def _where(*, category: str | None = None, meter: str | None = None, fill: bool 
         if value is not None:
             where.append(f"{column} LIKE ? ESCAPE '\\'")
             args.append(like(value))
-    for column, value in (("is_fill", fill), ("is_beat", beat)):
-        if value is not None:
+    for column, flag in (("is_fill", fill), ("is_beat", beat)):
+        if flag is not None:
             where.append(f"{column} = ?")
-            args.append(int(value))
+            args.append(int(flag))
     for column, value in ranges.items():
         if value is not None:
             condition, bounds = parse_range(value)
@@ -121,14 +147,14 @@ def _checked(limit: int | None) -> int | None:
     return limit
 
 
-def search(db_path: Path, *, limit: int | None = 50, **filters: str | bool | None) -> list[dict]:
+def search(db_path: Path, *, limit: int | None = 50, **filters: Unpack[Filters]) -> list[dict]:
     """Rows matching every filter given, the columns a listing shows. ``category``, ``meter``, ``library``
     and ``role`` match whole values, case aside; ``group`` and ``variant`` match a substring; ``fill`` and
     ``beat`` a flag; ``subdivision`` one of `groove.SUBDIVISIONS`; the `RANGES` take `parse_range` syntax."""
     where, args = _where(**filters)
     sql = f"SELECT {', '.join(SHOWN)} FROM beats WHERE {where} ORDER BY library, category, group_name, variant, key"
-    if _checked(limit) is not None:
-        sql += f" LIMIT {int(limit)}"
+    if (rows := _checked(limit)) is not None:
+        sql += f" LIMIT {int(rows)}"
     return _query(db_path, sql, args)
 
 
@@ -140,7 +166,7 @@ def query_bars(bars: Iterable[Bar]) -> tuple[tuple[Bar, ...], int]:
 
 
 def similar(db_path: Path, query: Iterable[Bar], *, limit: int | None = 50, exclude: str | None = None,
-            voices: Iterable[int] | None = None, **filters: str | bool | None) -> list[dict]:
+            voices: Iterable[int] | None = None, **filters: Unpack[Filters]) -> list[dict]:
     """Rows matching every filter, nearest ``query``'s `query_bars` first by `groove.distance` over ``voices``
     (all by default), each with its ``distance``. ``exclude`` is a key to leave out; so is a row with no bar the
     length of a query bar."""
@@ -171,7 +197,7 @@ def pattern_rhythm(db_path: Path, pattern_id: str) -> tuple[str, tuple[Bar, ...]
     return row["key"], from_json(row["rhythm"])
 
 
-def full_rows(db_path: Path, **filters: str | bool | None) -> list[dict]:
+def full_rows(db_path: Path, **filters: Unpack[Filters]) -> list[dict]:
     """Every column of the parsed rows with notes that `search` would match, in key order."""
     where, args = _where(**filters)
     return _query(db_path, f"SELECT {', '.join(COLUMNS)} FROM beats WHERE {where} AND bars > 0 ORDER BY key", args)

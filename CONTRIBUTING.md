@@ -21,7 +21,7 @@ file itself.
 ```bash
 bin/run setup          # venv (needs python3.12 on PATH), editable install, pw-foundation docs link
 bin/run pytest
-bin/run lint           # ruff + pw-foundation's structural gate
+bin/run lint           # ruff, pw-foundation's structural gate, mypy
 ```
 
 ## Conventions
@@ -38,7 +38,9 @@ bin/run lint           # ruff + pw-foundation's structural gate
 - **Docs travel with code.** A new command or flag is documented in `docs/usage.md`;
   `tests/test_docs.py` fails when one is missing. User-visible changes go in `CHANGELOG.md`
   under Unreleased.
-- `X | None` types, src-layout, no `sys.path` manipulation.
+- Public signatures are annotated, and `bin/run lint` checks the package with mypy. An annotation says what
+  the code takes and returns; `X | None` types.
+- src-layout, no `sys.path` manipulation.
 
 ## Tests
 

@@ -205,6 +205,23 @@ def test_a_rest_in_the_chart_keeps_the_bass_out(tmp_path, capsys):
     assert all(n.tick + n.length <= (n.tick // BAR) * BAR + 1920 for n in bass_notes(out))
 
 
+@pytest.mark.parametrize("chords", ["| - |", "N.C.", "| - N.C. | - |", "| - | - | Am |"])
+def test_a_chart_with_no_chord_over_the_drums_is_refused_by_name(tmp_path, capsys, chords):
+    out = tmp_path / "bass.mid"
+    rc, text, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid"), "--drum-map", "gm",
+                        "--chords", chords, "-o", out)
+    assert (rc, text) == (1, "") and not out.exists()
+    assert err == "groovebin: the chart holds only rests over the 2 bar(s) of drums: a bassline needs a chord\n"
+
+
+def test_a_roots_file_with_no_note_over_the_drums_is_not_called_a_chart_of_rests(tmp_path, capsys):
+    late = tmp_path / "late.mid"
+    late.write_bytes(write(Song(960, 0, (Part(960, (Note(4 * BAR, 480, 1, 33, 100),), (TEMPO, METER)),))))
+    rc, text, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid"), "--drum-map", "gm",
+                        "--roots-from", late, "-o", tmp_path / "bass.mid")
+    assert (rc, text, err) == (1, "", "groovebin: a bassline needs chords: no chords given\n")
+
+
 def test_a_rest_is_for_the_rules_alone(tmp_path, capsys, bass_library):
     rc, _text, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid"), "--drum-map", "gm", "--chords", "| Am - |",
                          "--library", bass_library, "-o", tmp_path / "x.mid")

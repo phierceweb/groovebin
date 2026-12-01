@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Literal, overload
 
 NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 CHORD_NAMES = ("C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B")
@@ -36,11 +37,12 @@ def pitch_class(name: str) -> int:
 def note_number(text: str) -> int:
     """A note as its MIDI number: a name with its octave, C4 being 60 (``E1``, ``Bb0``), or the number itself."""
     text = text.strip()
-    m = re.fullmatch(rf"({_NOTE})(-?\d+)", text, re.ASCII)
-    digits = text.isascii() and text.isdigit()
-    if not (m or digits):
+    if text.isascii() and text.isdigit():
+        number = int(text)
+    elif m := re.fullmatch(rf"({_NOTE})(-?\d+)", text, re.ASCII):
+        number = _semitones(m.group(1)) + 12 * (int(m.group(2)) + 1)
+    else:
         raise ValueError(f"{text!r} is not a note: a name with its octave, such as E1, or a number")
-    number = int(text) if digits else _semitones(m.group(1)) + 12 * (int(m.group(2)) + 1)
     if not 0 <= number <= 127:
         raise ValueError(f"{text} is note {number}, not 0-127")
     return number
@@ -98,7 +100,11 @@ def parse_chord(text: str) -> Chord:
 RESTS = ("-", "N.C.")
 
 
-def chart(text: str, *, rests: bool = False) -> list[tuple[Chord | None, ...]]:
+@overload
+def chart(text: str, *, rests: Literal[False] = False) -> list[tuple[Chord, ...]]: ...
+@overload
+def chart(text: str, *, rests: bool) -> list[tuple[Chord | None, ...]]: ...
+def chart(text: str, *, rests: bool = False) -> list[tuple[Chord, ...]] | list[tuple[Chord | None, ...]]:
     """A chord chart as bars of chords that share the bar evenly: ``| Am | F G | % |``, where ``%`` repeats the
     bar before it; without bar lines, a chord a bar. With ``rests`` a ``-`` or ``N.C.`` takes a chord's place as
     None, a stretch with no chord; without it one is refused."""
@@ -110,7 +116,7 @@ def chart(text: str, *, rests: bool = False) -> list[tuple[Chord | None, ...]]:
         cells = [[token] for token in text.split()]
     if not cells:
         raise ValueError("a chart with no chords: give chords, e.g. \"Am F C G\" or \"| Am | F G |\"")
-    bars: list[tuple[Chord, ...]] = []
+    bars: list[tuple[Chord | None, ...]] = []
     for number, cell in enumerate(cells, 1):
         if not cell:
             raise ValueError(f"bar {number} of the chart is an empty bar")

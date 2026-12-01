@@ -91,7 +91,7 @@ def chart_text(spans: list[Span], meters: MeterMap, bars: int) -> str:
     return "| " + " | ".join(cells) + " |"
 
 
-def chart_spans(bars_of_chords: list[tuple[Chord | None, ...]], meters: MeterMap, bars: int) -> list[Span]:
+def chart_spans(bars_of_chords: Sequence[Sequence[Chord | None]], meters: MeterMap, bars: int) -> list[Span]:
     """A chart laid over ``bars`` bars from bar 1, looping when it is shorter; a bar's chords share it evenly, the
     last taking what an uneven split leaves. A rest (None) takes its share and leaves no span."""
     spans = []

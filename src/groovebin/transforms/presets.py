@@ -7,8 +7,9 @@ from __future__ import annotations
 import random
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import cast
 
-from ..harmony import Scale, Span, chart, parse_key
+from ..harmony import Chord, Scale, Span, chart, parse_key
 from ..song import Part
 from ..timing import MeterMap
 from .edits import Mask, PartWording, grid_ticks, masked, note_lengths, note_value, stretch, swing
@@ -16,6 +17,8 @@ from .follow import follow, laid
 from .select import Operation, apply_all, humanize, velocity_band
 from .select_parse import number, tick_value, whole_number
 from .theory import Hold, Keys, change_key, diatonic, scale_quantize
+
+PresetValue = float | Sequence[float] | Keys | Sequence[Sequence[Chord | None]] | None
 
 
 @dataclass(frozen=True)
@@ -76,7 +79,7 @@ def _humanize(text: str, ppq: int, default: tuple[int, int, int]) -> tuple[int, 
     return got["pos"], got["vel"], got["len"]
 
 
-def parse_value(preset: Preset, text: str | None, *, ppq: int) -> object:
+def parse_value(preset: Preset, text: str | None, *, ppq: int) -> PresetValue:
     """The preset's value from the command line, or its default; one that needs a value and gets none is refused."""
     if preset.takes == "none":
         if text is not None:
@@ -109,50 +112,51 @@ def parse_value(preset: Preset, text: str | None, *, ppq: int) -> object:
         amount, _, grid = text.partition(":")
         value = _percent(amount) / 100
         if not grid:
-            return value, preset.default[1]
+            return value, cast(tuple[float, int], preset.default)[1]
         den, triplet, dotted = note_value(grid if grid.strip().startswith("1/") else f"1/{grid.strip()}")
         if triplet or dotted:
             raise ValueError(STRAIGHT_SWING)
         grid_ticks(den, ppq)
         return value, den
-    return _humanize(text, ppq, preset.default)
+    return _humanize(text, ppq, cast(tuple[int, int, int], preset.default))
 
 
-def operations(name: str, value: object = None) -> list[Operation]:
+def operations(name: str, value: PresetValue = None) -> list[Operation]:
     """The operations a preset expands to; one that is not built from operations (`WHOLE_PART`, legato,
     staccato) is refused."""
+    number = cast("float | None", value)   # by the preset's kind; `apply_all` refuses a value of another
     if name == "humanize":
         if not (isinstance(value, (tuple, list)) and len(value) == 3):
             raise ValueError(f"humanize takes (position, velocity, length) ticks, not {value!r}")
-        pos, vel, length = value
+        pos, vel, length = cast(Sequence[float], value)
         return [Operation(f, "random", v) for f, v in (("tick", pos), ("velocity", vel), ("length", length)) if v]
     if name == "fixed-velocity":
-        return [Operation("velocity", "set", value)]
+        return [Operation("velocity", "set", number)]
     if name == "velocity-limit":
-        velocity_band(value)
-        if value[1] < value[0]:
-            raise ValueError(f"a velocity band of {value[0]}..{value[1]} runs backwards")
-        return [Operation("velocity", "min", value[0]), Operation("velocity", "max", value[1])]
+        band = velocity_band(value)
+        if band[1] < band[0]:
+            raise ValueError(f"a velocity band of {band[0]}..{band[1]} runs backwards")
+        return [Operation("velocity", "min", band[0]), Operation("velocity", "max", band[1])]
     if name == "random-velocity":
-        return [Operation("velocity", "random", value)]
+        return [Operation("velocity", "random", number)]
     if name == "crescendo":
         return [Operation("velocity", "crescendo", velocity_band(value))]
     if name == "reverse-position":
         return [Operation("tick", "reverse")]
     if name == "reverse-pitch":
-        if value is not None and not 0 <= value <= 127:
-            raise ValueError(f"a reverse-pitch pivot of {value} is not a note number 0-127")
-        return [Operation("pitch", "reverse")] if value is None else [Operation("pitch", "flip", value)]
+        if number is not None and not 0 <= number <= 127:
+            raise ValueError(f"a reverse-pitch pivot of {number} is not a note number 0-127")
+        return [Operation("pitch", "reverse")] if number is None else [Operation("pitch", "flip", number)]
     if name == "exp-velocity":
-        return [Operation("velocity", "exp", value)]
+        return [Operation("velocity", "exp", number)]
     if name in ("fixed-length", "max-length", "min-length"):
-        return [Operation("length", {"fixed-length": "set", "max-length": "max", "min-length": "min"}[name], value)]
+        return [Operation("length", {"fixed-length": "set", "max-length": "max", "min-length": "min"}[name], number)]
     if name in BY_NAME:
         raise ValueError(f"{name} is not built from operations")
     raise ValueError(f"no preset {name!r}: {', '.join(BY_NAME)}")
 
 
-def run(part: Part, mask: Mask | None, name: str, value: object = None, *, seed: int | random.Random = 0,
+def run(part: Part, mask: Mask | None, name: str, value: PresetValue = None, *, seed: int | random.Random = 0,
         meters: MeterMap | None = None, start: int = 0, keys: Keys | None = None, hold: Hold | None = None,
         at: int | None = None, chords: Sequence[Span] | None = None) -> Part:
     """Preset ``name`` on the selected notes (every note when ``mask`` is None); a `WHOLE_PART` preset
@@ -175,7 +179,7 @@ def run(part: Part, mask: Mask | None, name: str, value: object = None, *, seed:
             raise ValueError("follow needs a meter map and the chords the notes were played over")
         end = start + max((n.end for n in part.notes), default=0)
         source, target = ([Span(s.start - start, s.end - start, s.chord) for s in spans]
-                          for spans in (chords, laid(value, meters, end)))
+                          for spans in (chords, laid(cast(Sequence[Sequence[Chord | None]], value), meters, end)))
         return follow(part, mask, source, target, hold=hold or (lambda pitch: False)).part
     if name == "half-speed":
         return stretch(part, 2.0)
@@ -184,23 +188,24 @@ def run(part: Part, mask: Mask | None, name: str, value: object = None, *, seed:
     if name == "swing":
         if meters is None:
             raise ValueError("swing needs a meter map")
-        amount, den, *triplet = value if value is not None else BY_NAME[name].default
+        amount, den, *triplet = cast("tuple[float, int, *tuple[bool, ...]]",
+                                     value if value is not None else BY_NAME[name].default)
         if triplet and triplet[0]:
             raise ValueError(STRAIGHT_SWING)
         return swing(part, grid_ticks(den, part.ppq), amount, meters, start=start)
     if name == "legato":
-        return note_lengths(part, mask, legato=(100.0 if value is None else value) / 100)
+        return note_lengths(part, mask, legato=(100.0 if value is None else cast(float, value)) / 100)
     if name == "staccato":
-        return note_lengths(part, mask, percent=50.0 if value is None else value)
+        return note_lengths(part, mask, percent=50.0 if value is None else cast(float, value))
     if name == "humanize":
-        pos, vel, length = value if value is not None else BY_NAME[name].default
+        pos, vel, length = cast("tuple[int, int, int]", value if value is not None else BY_NAME[name].default)
         return humanize(part, mask, position=pos, velocity=vel, length=length, seed=seed)
     chosen = frozenset(masked(part, mask))
     return apply_all(part, chosen, operations(name, BY_NAME[name].default if value is None else value), seed=seed,
                      meters=meters, start=start)
 
 
-def _theory(part: Part, mask: Mask | None, name: str, value: object, keys: Keys | None, hold: Hold,
+def _theory(part: Part, mask: Mask | None, name: str, value: PresetValue, keys: Keys | None, hold: Hold,
             at: int | None) -> Part:
     def known() -> Keys:
         if keys is None:
@@ -208,9 +213,9 @@ def _theory(part: Part, mask: Mask | None, name: str, value: object, keys: Keys 
         return keys
 
     if name == "scale-quantize":
-        return scale_quantize(part, mask, value if value is not None else known(), hold=hold)
+        return scale_quantize(part, mask, cast(Keys, value) if value is not None else known(), hold=hold)
     if value is None:
         raise ValueError(f"{name} needs a value: {name}=VALUE")
     if name == "diatonic":
-        return diatonic(part, mask, value, known(), hold=hold)
-    return change_key(part, known(), value, hold=hold, at=at)
+        return diatonic(part, mask, cast(int, value), known(), hold=hold)
+    return change_key(part, known(), cast(Scale, value), hold=hold, at=at)

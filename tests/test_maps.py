@@ -34,12 +34,12 @@ def test_gm_calls_its_cymbal_slot_pairing_its_own_choice():
 
 
 def test_every_choke_term_is_choke_before_its_pieces_hit():
-    ad2 = drum_map("addictive-drums-2")
-    hits = {r["piece"]: r["term"] for r in ad2.notes.values() if r["stroke"] in ("Hit", "Tip")}
-    chokes = {n: r for n, r in ad2.notes.items() if r["stroke"] == "Choke"}
+    addictive = drum_map("addictive-drums-2")
+    hits = {r["piece"]: r["term"] for r in addictive.notes.values() if r["stroke"] in ("Hit", "Tip")}
+    chokes = {n: r for n, r in addictive.notes.items() if r["stroke"] == "Choke"}
     assert len(chokes) == 8
     assert all(row["term"] == "choke " + hits[row["piece"]] for row in chokes.values())
-    assert ad2.term(75) == "sticks"
+    assert addictive.term(75) == "sticks"
 
 
 def test_note_ranges():
@@ -64,13 +64,13 @@ def test_every_prefer_names_a_note_whose_term_is_or_extends_the_key():
 
 
 def test_every_duplicate_points_at_a_note_with_a_term_and_carries_none_itself():
-    ad2 = drum_map("addictive-drums-2")
-    dups = {n: r for n, r in ad2.notes.items() if "duplicate_of" in r}
+    addictive = drum_map("addictive-drums-2")
+    dups = {n: r for n, r in addictive.notes.items() if "duplicate_of" in r}
     assert sorted(dups) == [39, 40, 45, 46]
     for n, row in dups.items():
-        original = ad2.notes[row["duplicate_of"]]
+        original = addictive.notes[row["duplicate_of"]]
         assert (original["piece"], original["stroke"] + " (dbl)") == (row["piece"], row["stroke"])
-        assert ad2.term(n) == original["term"]
+        assert addictive.term(n) == original["term"]
     for m in maps().values():
         for n, row in m.notes.items():
             if "duplicate_of" in row:
@@ -78,9 +78,9 @@ def test_every_duplicate_points_at_a_note_with_a_term_and_carries_none_itself():
 
 
 def test_brushes_only_and_cc_position_notes_have_no_term():
-    ad2 = drum_map("addictive-drums-2")
-    assert all(ad2.term(n) is None for n in [3, 4, 5, 6, 7, 8, 9, 26, *range(28, 36)])
-    assert ad2.notes[5]["stroke"] == "CCpos [only brush] (Closed<>Shallow)"
+    addictive = drum_map("addictive-drums-2")
+    assert all(addictive.term(n) is None for n in [3, 4, 5, 6, 7, 8, 9, 26, *range(28, 36)])
+    assert addictive.notes[5]["stroke"] == "CCpos [only brush] (Closed<>Shallow)"
 
 
 def test_rows_cannot_be_changed():
@@ -122,15 +122,15 @@ def test_drum_kit_designer_rows_follow_apples_gm_standard_keymap():
 
 
 def test_find_prefers_an_exact_term_then_the_prefer_then_the_lowest():
-    gm, ad2 = drum_map("gm"), drum_map("addictive-drums-2")
+    gm, addictive = drum_map("gm"), drum_map("addictive-drums-2")
     assert (gm.find("kick"), gm.find("cymbal"), gm.find("tom 2"), gm.find("tom 5")) == (36, 49, 48, None)
-    assert (ad2.find("hihat open"), ad2.find("sidestick")) == (55, 42)
+    assert (addictive.find("hihat open"), addictive.find("sidestick")) == (55, 42)
 
 
 def test_a_family_is_every_note_whose_term_starts_with_the_word():
-    ad2 = drum_map("addictive-drums-2")
-    assert ad2.family("kick") == (36,)
-    assert ad2.family("snare") == (37, 38, 39, 40, 41, 43)
+    addictive = drum_map("addictive-drums-2")
+    assert addictive.family("kick") == (36,)
+    assert addictive.family("snare") == (37, 38, 39, 40, 41, 43)
     assert drum_map("gm").family("snare") == (38, 40)
 
 

@@ -141,3 +141,14 @@ def test_approach_notes_never_meet_a_push_or_a_rest(number):
             line(spans, kicks, snares, number, approach=rng.choice((0.588, 1)), **options)
     else:
         assert line(spans, kicks, snares, number).notes == line(spans, kicks, snares, number, approach=APPROACH_RATE).notes
+
+
+@pytest.mark.parametrize("number", CASES)
+def test_pushes_counts_the_notes_a_push_re_pitched(number):
+    rng, spans, kicks, snares = case(number)
+    if not spans:
+        return
+    options = dict(on=rng.random() < 0.5, root_only=rng.random() < 0.5, approach=0)
+    plain = {n.tick: n.pitch % 12 for n in line(spans, kicks, snares, number, **options).notes}
+    pushed = line(spans, kicks, snares, number, push=True, **options)
+    assert pushed.pushes == sum(1 for n in pushed.notes if plain[n.tick] != n.pitch % 12), number

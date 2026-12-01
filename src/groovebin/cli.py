@@ -9,6 +9,7 @@ import sys
 from collections import Counter
 from dataclasses import replace
 from pathlib import Path
+from typing import cast
 
 from pw_foundation.exceptions import FlowException, InvalidInputError
 from pw_foundation.log import get_logger, setup_logging
@@ -33,7 +34,8 @@ def refuse_mixed_channels(song: Song, indices: list[int], name: str, *, tracks_n
     """A remap with no --channel changes every note and aftertouch key on the tracks it covers, so those
     tracks must use one channel between them."""
     notes = {i: {n.channel for n in song.tracks[i].notes} for i in indices}
-    touched = {i: notes[i] | {e.channel for e in song.tracks[i].events if e.kind == "polytouch"} for i in indices}
+    touched = {i: notes[i] | {cast(int, e.channel) for e in song.tracks[i].events if e.kind == "polytouch"}
+               for i in indices}
     used = sorted(set().union(*touched.values()))
     if len(used) < 2:
         return
@@ -55,7 +57,8 @@ def cmd_remap(args: argparse.Namespace) -> int:
     channels = set(args.channel) if args.channel else None
     if channels is None:
         refuse_mixed_channels(song, indices, name, tracks_named=args.track is not None)
-    tracks, unmapped, count = list(song.tracks), Counter(), 0
+    tracks, count = list(song.tracks), 0
+    unmapped: Counter[int] = Counter()
     ambiguous, nested = sum(t.nested_ons for t in song.tracks), 0
     landed: dict[tuple[int, int], set[int]] = {}
     for i in indices:
@@ -112,7 +115,8 @@ def cmd_feel(args: argparse.Namespace) -> int:
     else:
         row = get(args.db or default_db(), args.source)
         tpl, label = pattern_template(row, grid=args.grid), f"pattern {row['id']}"
-    meters, tracks, totals = meter_map(song), list(song.tracks), Counter()
+    meters, tracks = meter_map(song), list(song.tracks)
+    totals: Counter[str] = Counter()
     for i in indices:
         felt = apply_feel(tracks[i].notes, meters, tpl, args.map, timing=args.timing / 100, velocity=args.velocity / 100)
         tracks[i] = replace(tracks[i], notes=felt.notes)

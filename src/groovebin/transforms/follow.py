@@ -7,6 +7,7 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from typing import cast
 
 from ..events import Event, Note
 from ..harmony import Chord, Span, chart_spans, revoice
@@ -26,7 +27,7 @@ def chord_at(spans: Sequence[Span], tick: int) -> Chord | None:
     return spans[i].chord if i >= 0 and tick < spans[i].end else None
 
 
-def laid(bars_of_chords: list[tuple[Chord, ...]], meters: MeterMap, end: int) -> list[Span]:
+def laid(bars_of_chords: Sequence[Sequence[Chord | None]], meters: MeterMap, end: int) -> list[Span]:
     """A chart laid from bar 1 through the bar a part ending at tick ``end`` ends in, looping when it is shorter."""
     if not bars_of_chords:
         raise ValueError("a chart with no bars to lay")
@@ -63,19 +64,20 @@ def follow(part: Part, mask: Mask | None, source: Sequence[Span], target: Sequen
         return changes[i] if i < len(changes) and 8 * (changes[i] - tick) <= part.ppq else tick
 
     def chords(tick: int) -> tuple[Chord | None, Chord | None]:
-        return tuple(c if bass or c is None or c.bass is None else replace(c, bass=None)
-                     for c in (chord_at(source, tick), chord_at(target, tick)))
+        old, new = (c if bass or c is None or c.bass is None else replace(c, bass=None)
+                    for c in (chord_at(source, tick), chord_at(target, tick)))
+        return old, new
 
     def revoiced(pitch: int, tick: int) -> int:
         old, new = chords(read_at(tick))
         return pitch if old is None or new is None else revoice(pitch, old, new, own_tones=True)
 
     def placed(pitch: int, was: int, what: str) -> int:
-        inside = register is not None and register[0] <= was <= register[1]
-        while inside and pitch < register[0]:
-            pitch += 12
-        while inside and pitch > register[1]:
-            pitch -= 12
+        if register is not None and register[0] <= was <= register[1]:
+            while pitch < register[0]:
+                pitch += 12
+            while pitch > register[1]:
+                pitch -= 12
         if not 0 <= pitch <= 127:
             raise ValueError(f"{what} {was} would move to {pitch}, outside 0-127")
         return pitch
@@ -100,7 +102,7 @@ def follow(part: Part, mask: Mask | None, source: Sequence[Span], target: Sequen
         def touched(e: Event) -> Event:
             if hold(e.pitch):
                 return e
-            i = _sounding(keys.get((e.channel, e.pitch)), e.tick)
+            i = _sounding(keys.get((cast(int, e.channel), e.pitch)), e.tick)   # a polytouch event has a channel
             key = notes[i].pitch if i is not None else placed(revoiced(e.pitch, e.tick), e.pitch, "aftertouch key")
             return replace(e, data=bytes([e.data[0], key, e.data[2]]))
 

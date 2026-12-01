@@ -10,6 +10,7 @@ from bisect import bisect_right, insort
 from collections import defaultdict, deque
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING
 
 from .events import RANK, Event, Note, order_key
 from .timing import KeyMap, MeterMap, TempoMap
@@ -27,6 +28,10 @@ class Part:
     end: int | None = None
     orphan_offs: int = field(default=0, compare=False)
     nested_ons: int = field(default=0, compare=False)     # note-offs that found two of their key open
+
+    if TYPE_CHECKING:   # any iterable is taken and sorted; the fields hold tuples
+        def __init__(self, ppq: int, notes: Iterable[Note] = (), events: Iterable[Event] = (),
+                     end: int | None = None, orphan_offs: int = 0, nested_ons: int = 0) -> None: ...
 
     def __post_init__(self) -> None:
         if self.ppq < 1:
@@ -52,6 +57,9 @@ class Song:
     ppq: int
     format: int
     tracks: tuple[Part, ...]
+
+    if TYPE_CHECKING:   # any iterable of parts is taken
+        def __init__(self, ppq: int, format: int, tracks: Iterable[Part]) -> None: ...
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "tracks", tuple(self.tracks))

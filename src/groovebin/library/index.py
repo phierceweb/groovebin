@@ -17,6 +17,7 @@ import sqlite3
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
+from typing import cast
 
 from ..maps import note_map
 from ..midi import read
@@ -97,7 +98,7 @@ def _parse(data: bytes, meter_hint: tuple[int, int] | None, map_name: str | None
         meters = meter_map(song)
         hinted = meters.defaulted and meter_hint is not None
         if hinted:
-            meters = MeterMap(song.ppq, ((0, *meter_hint),))
+            meters = MeterMap(song.ppq, ((0, *cast("tuple[int, int]", meter_hint)),))
         part = merged(song)
         at_index = rescale(part, PPQ)
         packed, events = pack_notes(at_index.notes), pack_events(at_index.events)
@@ -115,7 +116,8 @@ def _parse(data: bytes, meter_hint: tuple[int, int] | None, map_name: str | None
     own = {"meter": None if unknown else f"{num}/{den}",
            "tempo": None if tempos.defaulted else round(tempos.bpm(tempos.points[0][0]), 6)}
     drums = map_name is not None and note_map(map_name).kind == "drums"
-    feel = (columns(part.notes, meters, bars, map_name) | accent_columns(part.notes, meters, bars, map_name)
+    mapped = cast(str, map_name)   # read only for a drum map
+    feel = (columns(part.notes, meters, bars, mapped) | accent_columns(part.notes, meters, bars, mapped)
             if drums else dict.fromkeys(GROOVE))
     return {"ppq": song.ppq, "bars": bars, "meters": json.dumps(scaled), "histogram": json.dumps(histogram),
             "notes": packed, "events": events, "error": None} | feel, own
@@ -160,7 +162,7 @@ def _folder_rows(folder: Path) -> Iterator[tuple[str, dict, bytes, str | None]]:
     for path in sorted([*midi, *unlisted]):
         name = path.relative_to(folder).as_posix()
         info = describe(PurePosixPath(name))
-        meta = {"file": name, "group_name": info.group, "variant": info.variant, "category": info.category,
+        meta: dict[str, object] = {"file": name, "group_name": info.group, "variant": info.variant, "category": info.category,
                 "role": info.role, "is_fill": int(info.is_fill), "is_beat": int(not info.is_fill),
                 "meter": f"{info.meter_hint[0]}/{info.meter_hint[1]}" if info.meter_hint else None,
                 "tempo": info.tempo_hint}
@@ -209,7 +211,7 @@ def build(db_path: Path, *, csv_path: Path | None = None, folder: Path | None = 
         raise ValueError("index one source: a MidiDb.csv or a folder of .mid files")
     if map_name is not None:
         note_map(map_name)
-    source = Path(csv_path or folder)
+    source = Path(cast(Path, csv_path or folder))   # exactly one of the two is given
     if not (source.is_file() if csv_path else source.is_dir()):
         raise FileNotFoundError(f"no {'CSV file' if csv_path else 'folder'} at {source}")
     db_path = Path(db_path)
@@ -238,6 +240,7 @@ def _write(con: sqlite3.Connection, rows, source: str, map_name: str | None, cou
     insert = f"INSERT OR IGNORE INTO beats ({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))})"
     for name, meta, data, problem in rows:
         key = hashlib.sha1(name.encode() + b"\0" + data).hexdigest()
+        parsed: dict
         if problem:
             parsed = dict.fromkeys(PARSED) | {"error": problem}
         else:

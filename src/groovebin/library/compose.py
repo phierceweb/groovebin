@@ -13,6 +13,7 @@ import math
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import cast
 
 from ..events import Note
 from ..timing import MeterMap
@@ -69,7 +70,8 @@ def _title(role: str) -> str:
 def plan_sections(sections: list[Section], meters: MeterMap, patterns: list[Pattern], *,
                   fills: bool = False) -> list[SectionPlan]:
     """What each section gets, in section order; nothing is written."""
-    out, seen = [], {}
+    out: list[SectionPlan] = []
+    seen: dict[str | tuple[str, str | None], int] = {}
     for s in sections:
         p = SectionPlan(s, meters.bar(s.start), meters.bar(s.start + s.length))
         out.append(p)
@@ -98,7 +100,7 @@ def plan_sections(sections: list[Section], meters: MeterMap, patterns: list[Patt
         p.copies = math.ceil(s.length / p.beat.ticks)
         p.notes, p.dropped = repeated(p.beat.notes, p.beat.ticks, p.copies, s.length)
         if fills:
-            _with_fill(p, patterns, role, sig, seen)
+            _with_fill(p, patterns, role, cast("tuple[int, int]", sig), seen)   # a section with no one meter was skipped
     return out
 
 

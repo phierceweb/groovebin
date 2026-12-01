@@ -15,6 +15,7 @@ from itertools import pairwise
 from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
+from typing import cast
 
 from ..events import Event, Note
 from ..maps import check_unmapped, drum_map, translate
@@ -127,7 +128,7 @@ def load_pool(db_path: Path, *, sig: tuple[int, int], category: str | None = Non
     with the filters named. ``role`` holds groove patterns to it and fills to it or to no role."""
     filters = {"category": category, "meter": meter_text(sig), "role": role, "tempo": tempo, "intensity": intensity}
     patterns, fill_bars, left_out = {}, [], 0
-    for row in full_rows(db_path, **{k: v for k, v in filters.items() if k != "role"}):
+    for row in full_rows(db_path, category=category, meter=meter_text(sig), tempo=tempo, intensity=intensity):
         if role is not None and (row["role"] or "") != role.strip().lower() and not (row["is_fill"] and row["role"] is None):
             continue
         if not row["map"]:
@@ -137,7 +138,7 @@ def load_pool(db_path: Path, *, sig: tuple[int, int], category: str | None = Non
             left_out += 1
         elif p.is_fill:
             if (index := p.fill_bar_index()) is not None:
-                fill_bars.append(_bar(row, index, len(p.bars), p.fill_bar(), sig))
+                fill_bars.append(_bar(row, index, len(p.bars), cast("list[Note]", p.fill_bar()), sig))
         else:
             patterns[row["key"]] = tuple(_bar(row, i, len(p.bars), p.bar_notes(i), sig) for i in range(len(p.bars)))
     echo = ", ".join(f"{k} {v}" if k == "meter" else f"{k} {v!r}" for k, v in filters.items() if v is not None)
@@ -246,14 +247,17 @@ def phrase(pool: Pool, *, bars: int, seed: int, fills: bool = False, map_name: s
     rng = random.Random(seed)
     picks = (pick or generate)(pool, bars, rng, fills=fills)
     span, maps = bar_ticks(pool.sig), [p.bar.map for p in picks]
-    per_bar, target, added = [list(p.bar.notes) for p in picks], None, ()
+    per_bar = [list(p.bar.notes) for p in picks]
+    target: float | None = None
+    added: tuple[int, ...] = ()
     if level:
         per_bar, target = levelled(per_bar, maps)
     if crash:
         per_bar, added = crashed(picks, per_bar, maps)
     laid = [replace(n, tick=k * span + n.tick) for k, bar in enumerate(per_bar) for n in bar]
     sources = [maps[k] for k, bar in enumerate(per_bar) for _n in bar]
-    notes, missing = [], Counter()
+    notes: list[Note] = []
+    missing: Counter[int] = Counter()
     for n, src in zip(humanise(laid, rng, bars * span), sources, strict=True):
         new = n.pitch if src == target_map else translate(n.pitch, src, target_map)
         missing[n.pitch] += new is None
@@ -264,7 +268,7 @@ def phrase(pool: Pool, *, bars: int, seed: int, fills: bool = False, map_name: s
     tempo = picks[0].bar.tempo
     usable = tempo is not None and math.isfinite(tempo) and 60_000_000 / 0xFFFFFF < tempo <= 60_000_000
     return Phrase(seed, pool.sig, tuple(picks), tuple(_ended(notes)), dict(sorted((+missing).items())),
-                  tempo if usable else DEFAULT_TEMPO, target_map, unmapped, added, target)
+                  cast(float, tempo) if usable else DEFAULT_TEMPO, target_map, unmapped, added, target)
 
 
 def phrase_song(ph: Phrase) -> Song:

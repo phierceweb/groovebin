@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Sequence
+from typing import cast
 
 from ..events import MAX_VLQ
 from .edits import grid_ticks, note_value
@@ -106,7 +108,7 @@ def _times(texts: tuple[str, ...], value: str, allowed: bool) -> list[int]:
     found = [_milliseconds_of(t) for t in texts]
     if None in found:
         raise ValueError(f"a position range is bars or times at both ends, not {value!r}")
-    return found
+    return cast(list[int], found)
 
 
 def parse_select(text: str, *, ppq: int, times: bool = False) -> dict[str, Range]:
@@ -131,6 +133,7 @@ def parse_select(text: str, *, ppq: int, times: bool = False) -> dict[str, Range
         texts = (lo, hi) if ranged else (value,)
         if ranged and not hi.strip():
             raise ValueError(f"a range of {value!r} needs both ends")
+        bounds: Sequence[float]
         if field == "tick" and any(TIME.match(t.strip()) for t in texts):
             field, bounds = "time", _times(texts, value, times)
         elif field == "tick":
@@ -139,8 +142,8 @@ def parse_select(text: str, *, ppq: int, times: bool = False) -> dict[str, Range
             reading = (lambda v: ticks_of(v, ppq)) if field == "length" else number
             bounds = [reading(t) for t in texts]
         if ranged:
-            r = Range(*bounds)
-            if r.hi < r.lo:
+            r = Range(bounds[0], bounds[1])
+            if bounds[1] < bounds[0]:
                 raise ValueError(f"a range of {value!r} runs backwards")
         else:
             r = _compared(op, bounds[0])

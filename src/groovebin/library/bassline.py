@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Iterable
 from itertools import pairwise
 from dataclasses import dataclass, field, replace
+from typing import cast
 
 from ..events import Note
 from ..harmony import Span, scale_name, scale_of
@@ -81,7 +82,8 @@ def analyze(bass: Iterable[Note], meters: MeterMap, bars: int, *, bass_map: str 
     end = meters.bar_line(bars + 1)
     notes = [n for n in bass if 0 <= n.tick < end]
     played = [n for n in notes if kit is None or not kit.is_keyswitch(n.pitch)]
-    switches = Counter(kit.term(n.pitch) for n in notes if kit is not None and kit.is_keyswitch(n.pitch))
+    switches = Counter(cast(str, kit.term(n.pitch))   # a keyswitch has a term
+                       for n in notes if kit is not None and kit.is_keyswitch(n.pitch))
     onsets, window = sorted({n.tick for n in played}), meters.ppq // 8
     report = BassReport(bars, len(played), round(len(onsets) / bars, 2) if bars else 0.0,
                         _near(onsets, _beat_lines(meters, bars), window) or 0.0,

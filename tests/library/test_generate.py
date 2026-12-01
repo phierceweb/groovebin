@@ -99,11 +99,11 @@ def test_meters():
 
 
 def test_kick_and_snare_onsets_come_from_the_rows_map():
-    ad2, gm = families("addictive-drums-2"), families("gm")
+    addictive, gm = families("addictive-drums-2"), families("gm")
     notes = [Note(0, 1, 10, KICK, 1), Note(1920, 1, 10, SNARE, 1), Note(2500, 1, 10, 37, 1), Note(0, 1, 10, HAT, 1)]
-    assert onsets(notes, 16, ad2) == 1 | 1 << 16 + 8 | 1 << 16 + 10
+    assert onsets(notes, 16, addictive) == 1 | 1 << 16 + 8 | 1 << 16 + 10
     assert onsets(notes, 16, gm) == 1 | 1 << 16 + 8
-    assert onsets([Note(BAR - 100, 1, 10, KICK, 1)], 16, ad2) == 0
+    assert onsets([Note(BAR - 100, 1, 10, KICK, 1)], 16, addictive) == 0
 
 
 def test_every_bar_is_a_pool_bar_and_follows_the_last_picks_successor(pool):

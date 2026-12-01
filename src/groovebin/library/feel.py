@@ -10,7 +10,7 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 from ..events import Note
 from ..midi import read
@@ -154,7 +154,7 @@ def apply_feel(notes: Iterable[Note], meters: MeterMap, tpl: Template, map_name:
             out.append(n)
             continue
         offset, accent = tpl.places[key]
-        tick = round(n.tick + (offset * meters.ppq / PPQ - place.offset) * timing)
+        tick = round(n.tick + (offset * meters.ppq / PPQ - cast(Place, place).offset) * timing)   # a key has a place
         if tick < 0:
             tick, held = 0, held + 1
         loudness = round(n.velocity + (means[voice] * accent - n.velocity) * velocity)

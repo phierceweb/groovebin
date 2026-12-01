@@ -40,11 +40,11 @@ def parse_rhythm(text: str) -> tuple[tuple[Bar, ...], tuple[int, ...]]:
         raise ValueError(f"every lane gives one bar or the same number of bars ({count})")
     bars = []
     for b in range(count):
-        cells = {v: lane[b if len(lane) > 1 else 0] for v, lane in lanes.items()}
-        if len(set(map(len, cells.values()))) > 1:
+        here = {v: lane[b if len(lane) > 1 else 0] for v, lane in lanes.items()}
+        if len(set(map(len, here.values()))) > 1:
             raise ValueError(f"bar {b + 1}: every lane needs the same number of steps")
-        grid = [sum(1 << s for s, c in enumerate(cells.get(v, "")) if c == "x") for v in range(len(VOICES))]
-        bars.append(Bar(len(next(iter(cells.values()))), *grid))
+        grid = [sum(1 << s for s, c in enumerate(here.get(v, "")) if c == "x") for v in range(len(VOICES))]
+        bars.append(Bar(len(next(iter(here.values()))), *grid))
     return tuple(bars), tuple(sorted(lanes))
 
 

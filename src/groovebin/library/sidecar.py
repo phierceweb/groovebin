@@ -14,6 +14,7 @@ import math
 import re
 from itertools import pairwise
 from pathlib import Path
+from typing import cast
 
 from ..harmony import Chord
 
@@ -39,7 +40,7 @@ def _field(block: str, name: str) -> list[float] | None:
     return None if m is None else _floats(m.group(1), name)
 
 
-def chords(text: str) -> tuple[tuple[float, float, Chord], ...]:
+def chords(text: str) -> tuple[tuple[float, float | None, Chord], ...]:
     """Each chord's start and end in quarter notes, and the chord; refused for text with no ``ChordList`` or
     ``OrgChord`` line."""
     text = text.replace("\r", "")
@@ -82,18 +83,19 @@ def columns(found: tuple[tuple[float, float | None, Chord], ...] | None, bars: i
     """A row's `CHORD_COLUMNS`: the chords as JSON ``[start, end, symbol]`` in ticks at ``ppq``, an open last chord
     ending at ``length`` quarters and left out when it starts there or later, chord changes per bar, and the first
     chord's quality — major or minor by its third, None when it has neither. All None with no chords."""
-    found = tuple((s, length if e is None else e, c) for s, e, c in found or () if e is not None or length is not None)
-    found = tuple((s, e, c) for s, e, c in found if s < e)
-    if not found:
+    closed = tuple((s, cast(float, length if e is None else e), c) for s, e, c in found or ()
+                   if e is not None or length is not None)
+    kept = tuple((s, e, c) for s, e, c in closed if s < e)
+    if not kept:
         return dict.fromkeys(CHORD_COLUMNS)
-    third = found[0][2].third
-    quality = None if third is None else QUALITIES[(third - found[0][2].root) % 12 == 3]
-    changed = sum(a[2] != b[2] for a, b in pairwise(found))
-    return {"chords": json.dumps([[round(s * ppq), round(e * ppq), str(c)] for s, e, c in found]),
+    third = kept[0][2].third
+    quality = None if third is None else QUALITIES[(third - kept[0][2].root) % 12 == 3]
+    changed = sum(a[2] != b[2] for a, b in pairwise(kept))
+    return {"chords": json.dumps([[round(s * ppq), round(e * ppq), str(c)] for s, e, c in kept]),
             "changes": round(changed / bars, 3) if bars else None, "quality": quality}
 
 
-def read_beside(groove: Path) -> tuple[tuple[float, float, Chord], ...] | None:
+def read_beside(groove: Path) -> tuple[tuple[float, float | None, Chord], ...] | None:
     """The chords in the chord file beside ``groove``; None when there is none."""
     path = groove.with_suffix(SIDECAR)
     return chords(path.read_text(encoding="utf-8", errors="replace")) if path.is_file() else None

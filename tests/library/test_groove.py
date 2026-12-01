@@ -34,9 +34,9 @@ def test_voices_read_the_map_not_note_numbers():
     assert gm[SNARE] == gm[40] == gm[SIDESTICK] == 1
     assert gm[HAT] == gm[OPEN_HAT] == gm[RIDE] == gm[53] == 2
     assert PEDAL not in gm and CRASH not in gm and TOM not in gm
-    ad2 = voices("addictive-drums-2")
-    assert ad2[36] == 0 and ad2[37] == ad2[38] == 1
-    assert ad2[49] == ad2[54] == 2 and 48 not in ad2 and 59 not in ad2
+    addictive = voices("addictive-drums-2")
+    assert addictive[36] == 0 and addictive[37] == addictive[38] == 1
+    assert addictive[49] == addictive[54] == 2 and 48 not in addictive and 59 not in addictive
 
 
 def test_a_bar_is_three_sixteenth_grids():

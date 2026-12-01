@@ -1,10 +1,13 @@
+import inspect
 import sqlite3
+import typing
 
 import pytest
 from smf_bytes import FORMAT_1, TWO_BARS, csv_row, write_csv
 
+from groovebin.library import search as search_module
 from groovebin.library.index import build
-from groovebin.library.search import find_group, get, parse_range, search
+from groovebin.library.search import RANGES, Filters, find_group, get, parse_range, search
 
 
 @pytest.fixture
@@ -94,3 +97,11 @@ def test_find_group_takes_a_whole_name_or_one_substring(db):
         find_group(db, "delta")
     with pytest.raises(ValueError, match=r"2 groups match 'et' \('Beta', 'Beta Two'\): give more of the name"):
         find_group(db, "et")
+
+
+def test_the_filters_type_names_every_filter_a_search_takes_and_its_type(db):
+    hints = typing.get_type_hints(search_module._where)
+    named = [name for name, p in inspect.signature(search_module._where).parameters.items() if p.kind is p.KEYWORD_ONLY]
+    taken = {name: hints[name] for name in named} | dict.fromkeys(RANGES, hints["ranges"])
+    assert typing.get_type_hints(Filters) == taken
+    assert len(search(db, **dict.fromkeys(Filters.__annotations__))) == 3     # every name is taken; none set filters

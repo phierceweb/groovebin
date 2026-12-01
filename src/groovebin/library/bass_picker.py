@@ -10,6 +10,7 @@ import json
 import random
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import cast
 
 from ..events import Event, Note
 from ..harmony import Chord, Span, parse_chord, revoice
@@ -23,7 +24,7 @@ from .search import full_rows
 FOLLOW_SLACK = 1.0
 CHANNEL = 1
 CHASED = (1, 64, 67)
-REST = {**{("control", n): (n, 0) for n in CHASED}, ("bend",): (0, 64)}
+REST: dict[tuple, tuple[int, ...]] = {**{("control", n): (n, 0) for n in CHASED}, ("bend",): (0, 64)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +100,8 @@ def pick_bass(pool: list[BassBar], targets: tuple[Bar, ...], *, seed: int) -> li
     rng, picks, previous = random.Random(seed), [], None
     for number, target in enumerate(targets, 1):
         kicks = Bar(target.steps, target.kick, 0, 0)
-        scored = [(bar_distance(Bar(b.steps, b.onsets, 0, 0), kicks), b) for b in pool if b.steps == target.steps]
+        scored = [(cast(float, bar_distance(Bar(b.steps, b.onsets, 0, 0), kicks)), b)   # bars of one length have one
+                  for b in pool if b.steps == target.steps]
         if not scored:
             raise ValueError(f"bar {number} of the drums has {target.steps} sixteenths and no bass bar has as many")
         best = min(d for d, _b in scored)
@@ -153,7 +155,7 @@ def lay(picks: list[BassPick], spans: list[Span], meters: MeterMap, ppq: int, re
     for bar, pick in enumerate(picks, 1):
         line, moved = lines[bar - 1], {}
         cut = firsts[bar] if bar < len(picks) and not _follows(picks[bar].bar, pick.bar) else None
-        wanted = REST | {_state(e): tuple(e.data[1:]) for e in pick.bar.chase}
+        wanted = REST | {cast(tuple, _state(e)): tuple(e.data[1:]) for e in pick.bar.chase}   # chased, so it has one
         own = {_state(e) for e in pick.bar.events if e.tick == 0}
         for key, value in wanted.items():
             if state[key] != value and key not in own:
@@ -175,6 +177,6 @@ def lay(picks: list[BassPick], spans: list[Span], meters: MeterMap, ppq: int, re
             touched = next((moved[n] for n in moved if e.kind == "polytouch" and n.pitch == e.pitch
                             and n.tick <= e.tick < n.end), None)
             events.append(_event(e, line + e.tick * ppq // PPQ, touched))
-            if key := _state(e):
-                state[key] = tuple(e.data[1:])
+            if own_state := _state(e):
+                state[own_state] = tuple(e.data[1:])
     return tuple(sorted(notes, key=lambda n: (n.tick, n.pitch))), tuple(events)

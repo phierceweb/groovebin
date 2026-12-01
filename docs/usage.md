@@ -380,7 +380,7 @@ Writes a bassline over a drum file's kicks and a chord chart, by rules measured 
 the chords they are labelled with:
 
 - a note on every kick, at the kick's velocity; strokes that land almost together, within about a 32nd note of
-  each other or of a change, can share one note
+  each other or of a change, can share one note, at the velocity of one of them
 - the chord's bass note on the first beat and on every change, with or without a kick there: those grooves
   put it on 94% of changes
 - a chord tone between changes, drawn in the proportions they play them: root 54, fifth 13, third 7,
@@ -409,8 +409,8 @@ half a bar of A5 and half a bar of rest), and no note starts or rings in it, wha
 chord after a rest gets no note of its own: the first stroke the line plays in it, or in the chords straight
 after it that keep its bass note, takes that bass note and is never pushed. A note that a stroke would
 put within a 32nd note of the chart's first beat, of a change, or of where the chords come back after a rest is
-played there instead. Only the rules take a rest: with `--library`, and in every other command's chart, one is
-refused.
+played there instead. A chart that leaves the drums' bars with no chord at all is refused. Only the rules take a
+rest: with `--library`, and in every other command's chart, one is refused.
 
 With `--push`, `--root-only`, or a rest anywhere in the chart, no approach notes are written: `--approach` is
 then 0 unless given, and a rate above 0 is refused.
@@ -434,7 +434,8 @@ the chart it used. With `--map ezbass`, `--mute` puts EZbass's loud-mute keyswit
 leaves open, as its own "snare to mute" does; with `--on kick,snare` no snare is left open and `--mute` is
 refused. The file holds the drum file's tempo and meter on a first
 track and the line on a second, at its PPQ. The report counts the notes on kicks, the chord changes, the
-approach notes and the mutes, and the notes on snares and the pushes when those are asked for; the same seed and files give the same line.
+approach notes and the mutes, and the notes on snares and the pushes when those are asked for; a note that was
+already on the new bass note, in any octave, is not counted as a push. The same seed and files give the same line.
 
 | Flag | |
 |---|---|
@@ -528,7 +529,10 @@ The feel filters read what the index recorded with `--map`:
 - **accent**: the hands' mean velocity on the beats less their mean off them, in velocity units — above 0 the
   beat is accented, below 0 the off-beat is pushed. Off a beat is 0.4 to 0.72 of the way through it, the window
   swing8 reads, so a shuffle's swung eighth counts; a compound meter's beat is its dotted quarter and its
-  off-beats the eighths between, and in 5/8 or 7/8 the beat is the eighth
+  off-beats the eighths between, and in 5/8 or 7/8 the beat is the eighth. For scale: on Logic Pro 13.0's
+  Drummer, one eight-bar region from each of its 20 acoustic styles at its default preset (4/4, 120 bpm, the
+  `drum-kit-designer` map), 15 regions have an accent — half of them between 14 and 36, the median 32, three
+  below 0 — and five have none: the hands stay on the beats in three and play neither hi-hat nor ride in two
 
 `--swing` is the source's own label, a `MidiDb.csv`'s Swing column. Measured against the notes of
 Addictive Drums 2's own library, its values below 0.5 go with swung eighths and those above 0.5 with
