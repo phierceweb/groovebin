@@ -51,9 +51,10 @@ def _chords(song: Song, indices: list[int], given: str | None, hold, meters, end
     if given is not None:
         try:
             bars = chart(given)
+            spans = laid(bars, meters, end)
         except ValueError as e:
             raise InvalidInputError(f"--chords: {e}") from e
-        return laid(bars, meters, end), f"chords  {_views.cells(bars)} (given)"
+        return spans, f"chords  {_views.cells(bars)} (given)"
     count = meters.bar_of(max(end - 1, 0))
     spans = roots((n for i in indices for n in song.tracks[i].notes if not hold(n.pitch)), meters, count)
     if not spans:
@@ -96,7 +97,7 @@ def cmd_transform(args: argparse.Namespace) -> int:
     if not args.input or not args.out:
         raise InvalidInputError("transform takes IN.mid and -o OUT.mid (--presets alone lists the presets)")
     refuse_overwrite(args.out, args.input, force=args.force)
-    song, name = read_song(args.input), Path(args.input).name
+    song, name = read_song(args.input), _views.given(Path(args.input).name)
     indices = track_indices(song, args.track, name)
     steps = parse_steps(args.steps or [], song.ppq)
     if not steps:
@@ -180,7 +181,11 @@ def cmd_transform(args: argparse.Namespace) -> int:
                 track_keys, track_major = key, None
                 changed.append(key)
             elif preset == "follow":
-                target = laid(cast(Sequence[Sequence[Chord | None]], value), meters, end)
+                given = cast(Sequence[Sequence[Chord | None]], value)
+                try:
+                    target = laid(given, meters, end)
+                except ValueError as e:
+                    raise InvalidInputError(f"{step.text!r}: {e}") from e
                 got = follow(part, mask, cast("list[Span]", track_chords), target, hold=hold, register=register,
                              bass=not args.upper)
                 part, track_chords = got.part, target
@@ -191,7 +196,7 @@ def cmd_transform(args: argparse.Namespace) -> int:
         nested += len(nested_overlaps(part))
         tracks[i] = part
         lines.append(_views.transform_report(i + 1, part.name, selected, len(part.notes),
-                                             [text for _k, text in args.steps]))
+                                             [_views.given(text) for _k, text in args.steps]))
     atomic_write_bytes(args.out, write(replace(song, tracks=tuple(tracks))))
     print("\n".join(lines))
     for line in _views.follow_lines(kept[0], kept[1], kept[2], kept[3], args.map):
@@ -226,5 +231,5 @@ def cmd_transform(args: argparse.Namespace) -> int:
                   "or set them with `groovebin key --set`")
     if args.seed == "random":
         print(f"seed {seed}")
-    print(f"out : {args.out}")
+    print(f"out : {_views.given(args.out)}")
     return 0

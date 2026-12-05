@@ -7,7 +7,7 @@ from smf_bytes import FORMAT_1, TWO_BARS, csv_row, write_csv
 
 from groovebin.library import search as search_module
 from groovebin.library.index import build
-from groovebin.library.search import RANGES, Filters, find_group, get, parse_range, search
+from groovebin.library.search import RANGES, Filters, find_group, full_rows, get, parse_range, search, similar
 
 
 @pytest.fixture
@@ -99,9 +99,18 @@ def test_find_group_takes_a_whole_name_or_one_substring(db):
         find_group(db, "et")
 
 
-def test_the_filters_type_names_every_filter_a_search_takes_and_its_type(db):
+def test_the_filters_type_names_every_filter_a_search_takes_its_type_and_none_as_required(db):
     hints = typing.get_type_hints(search_module._where)
     named = [name for name, p in inspect.signature(search_module._where).parameters.items() if p.kind is p.KEYWORD_ONLY]
     taken = {name: hints[name] for name in named} | dict.fromkeys(RANGES, hints["ranges"])
-    assert typing.get_type_hints(Filters) == taken
+    # with its qualifiers: under postponed annotations a Required[...] key shows nowhere else at run time
+    assert typing.get_type_hints(Filters, include_extras=True) == taken
+    assert Filters.__required_keys__ == frozenset() and Filters.__optional_keys__ == frozenset(taken)
     assert len(search(db, **dict.fromkeys(Filters.__annotations__))) == 3     # every name is taken; none set filters
+
+
+@pytest.mark.parametrize("function", [search, similar, full_rows])
+def test_each_search_takes_its_filters_as_the_filters_type(function):
+    filters = inspect.signature(function).parameters["filters"]
+    assert filters.kind is filters.VAR_KEYWORD
+    assert typing.get_type_hints(function)["filters"] == typing.Unpack[Filters]

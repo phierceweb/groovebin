@@ -1,6 +1,7 @@
 """`groovebin transform --preset follow=CHART`: a part moved from the chords it was played over onto a chart's."""
 
 import pytest
+from doc_sentences import CHANGELOG_0_11_0, section
 from transform_fixture import run
 
 from groovebin.events import Event, Note
@@ -162,7 +163,9 @@ def test_a_key_preset_after_follow_needs_the_key_named(tmp_path, capsys):
 
 @pytest.mark.parametrize(("argv", "message"), [
     (["--chords", "| C | |", "--preset", "follow=C"], "--chords: bar 2 of the chart is an empty bar"),
-    (["--chords", "C", "--preset", "follow=| C | |"], "follow: bar 2 of the chart is an empty bar"),
+    (["--chords", "C", "--preset", "follow=| C | |"], "'follow=| C | |': bar 2 of the chart is an empty bar"),
+    (["--chords", "C", "--preset", "follow = | C | |"], "groovebin: 'follow = | C | |': bar 2 of the chart is an empty"),
+    (["--chords", "C", "--preset", " follow=| C | | "], "groovebin: ' follow=| C | | ': bar 2 of the chart is an empty"),
     (["--upper", "--op", "add:velocity=1"], "--upper is for follow"),
     (["--upper", "--preset", "follow=Am"], "--upper needs --chords: the chords cannot be read from notes above the bass"),
     (["--upper", "--map", "ezbass", "--chords", "C", "--preset", "follow=Am"], "--upper says the notes are not the bass"),
@@ -170,6 +173,76 @@ def test_a_key_preset_after_follow_needs_the_key_named(tmp_path, capsys):
 def test_a_refusal_names_the_chart_or_flag_it_is_about(tmp_path, capsys, argv, message):
     rc, _text, err = run(capsys, "transform", song_file(tmp_path, n(0, 60)), "-o", tmp_path / "out.mid", *argv)
     assert rc == 1 and message in err, err
+
+
+@pytest.mark.parametrize(("argv", "named"), [
+    (["--chords", "| C |", "--preset", "follow=| C D E F G |"], "'follow=| C D E F G |'"),
+    (["--preset", "follow=| C D E F G |", "--chords", "| C |"], "'follow=| C D E F G |'"),
+    (["--preset", "follow=| C D E F G |"], "'follow=| C D E F G |'"),
+    (["--chords", "| C |", "--preset", "follow=| C |", "--preset", "follow=| C D E F G |"], "'follow=| C D E F G |'"),
+    (["--chords", "| C |", "--preset", "follow=| C D E F G |", "--preset", "follow=| C |"], "'follow=| C D E F G |'"),
+    (["--chords", "| C D E F G |", "--preset", "follow=| C |"], "--chords"),
+    (["--preset", "follow=| C |", "--chords", "| C D E F G |"], "--chords"),
+    (["--chords", "| C D E F G |", "--preset", "follow=| C D E F G |"], "--chords"),
+])
+def test_a_chart_bar_with_more_chords_than_ticks_is_refused_naming_its_chart(tmp_path, capsys, argv, named):
+    """A file at one tick a quarter note, so a bar of 4/4 holds 4 ticks; the chords given are laid before follow's, and
+    a follow is named by its text in quotes, so two can be told apart."""
+    path = tmp_path / "in.mid"
+    path.write_bytes(write(Song(1, 0, (Part(1, (Note(0, 1, 1, 48, 90), Note(4, 1, 1, 48, 90))),))))
+    rc, _text, err = run(capsys, "transform", path, "-o", tmp_path / "out.mid", *argv)
+    assert (rc, err) == (1, f"groovebin: {named}: bar 1 of the chart holds 5 chords in 4 ticks: each needs a tick at "
+                            "least\n")
+
+
+@pytest.mark.parametrize(("argv", "named", "bar"), [
+    (["--preset", "follow=| C | C D E F G |"], "'follow=| C | C D E F G |'", 2),
+    (["--chords", "| C | C |", "--preset", "follow=| C | D |", "--preset", "follow=| C | D E F G A |"],
+     "'follow=| C | D E F G A |'", 2),
+    (["--preset", "follow=| Gb C# Db Fb E# |"], "'follow=| Gb C# Db Fb E# |'", 1),
+    (["--preset", "follow=| C D E F G | % |"], "'follow=| C D E F G | % |'", 1),
+    (["--preset", "follow =  | C | C D E F G |"], "'follow =  | C | C D E F G |'", 2),
+    (["--preset", "  follow=| C | C D E F G | "], "'  follow=| C | C D E F G | '", 2),
+    (["--preset", "\tfollow=| C | C D E F G |\t"], "'\\tfollow=| C | C D E F G |\\t'", 2),
+    (["--preset", "follow=| Cø | C D E F G° |"], "'follow=| Cø | C D E F G° |'", 2),
+])
+def test_a_refused_follow_is_named_by_its_whole_text_as_typed(tmp_path, capsys, argv, named, bar):
+    """``follow=``, every bar, each chord as spelled, each `%` and every space, in quotes as ``repr`` writes them, a
+    character past ASCII as typed: two follows that share a first bar can be told apart."""
+    path = tmp_path / "in.mid"
+    path.write_bytes(write(Song(1, 0, (Part(1, (Note(0, 1, 1, 48, 90), Note(4, 1, 1, 48, 90))),))))
+    rc, _text, err = run(capsys, "transform", path, "-o", tmp_path / "out.mid", *argv)
+    assert (rc, err) == (1, f"groovebin: {named}: bar {bar} of the chart holds 5 chords in 4 ticks: each needs a tick "
+                            "at least\n")
+
+
+LINE_BREAKS = "\n\v\f\r\x1c\x1d\x1e\x85\u2028\u2029"   # every character str.splitlines breaks a line at
+
+
+@pytest.mark.parametrize("brk", LINE_BREAKS)
+@pytest.mark.parametrize("where", ["start", "before =", "end"])
+@pytest.mark.parametrize(("chart", "message"), [
+    ("| C° | |", "bar 2 of the chart is an empty bar"),
+    ("| C° | C D E F G |", "bar 2 of the chart holds 5 chords in 4 ticks: each needs a tick at least"),
+])
+def test_a_refused_follow_with_a_line_break_in_its_text_is_refused_on_one_line(tmp_path, capsys, brk, where, chart,
+                                                                                message):
+    """An empty bar is refused as the chart is read, a crowded bar as it is laid over the file's bars; each chart holds
+    a character past ASCII, which ``repr`` keeps and ``ascii`` escapes."""
+    text = {"start": f"{brk}follow={chart}", "before =": f"follow{brk}={chart}", "end": f"follow={chart}{brk}"}[where]
+    path = tmp_path / "in.mid"
+    path.write_bytes(write(Song(1, 0, (Part(1, (Note(0, 1, 1, 48, 90), Note(4, 1, 1, 48, 90))),))))
+    rc, _text, err = run(capsys, "transform", path, "-o", tmp_path / "out.mid", "--preset", text)
+    assert (rc, err) == (1, f"groovebin: {text!r}: {message}\n")
+    assert len(err.splitlines()) == 1
+
+
+FOLLOW_LINE = ("- `transform` names a `--preset follow=CHART` whose chart is refused by the whole `follow=CHART` text "
+               "as given, quoted and escaped as Python's `repr` writes it, so the refusal is one line.")
+
+
+def test_the_changelog_line_on_a_refused_follow_is_the_one_these_tests_check():
+    assert FOLLOW_LINE in " ".join(section(*CHANGELOG_0_11_0).split())
 
 
 def test_aftertouch_moves_with_its_note_through_the_command(tmp_path, capsys):

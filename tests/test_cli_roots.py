@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from groovebin.cli import main
 from groovebin.events import Event, Note
 from groovebin.midi import read, write
@@ -101,3 +103,16 @@ def test_an_octave_that_puts_a_root_on_a_bass_maps_keyswitch_is_refused(tmp_path
     rc, _text, err = run(capsys, "roots", f, "--map", "ezbass", "-o", out, "--octave", "0")
     assert rc == 1 and "--octave 0 puts roots on ezbass keyswitches: 17;" in err and not out.exists()
     assert run(capsys, "roots", f, "--map", "ezbass", "-o", out, "--octave", "1")[0] == 0
+
+
+ZERO_NUMERATOR = Event(0, b"\xff\x58\x04\x00\x02\x18\x08")
+
+
+@pytest.mark.parametrize("events", [(METER, ZERO_NUMERATOR), (METER,)])
+def test_a_skipped_time_signature_is_counted_without_json_and_left_out_of_it(tmp_path, capsys, events):
+    f = tmp_path / "b.mid"
+    f.write_bytes(write(Song(960, 1, (Part(960, (Note(0, BAR, 1, 45, 90), Note(BAR, BAR, 1, 41, 90)), events),))))
+    rc, out, _ = run(capsys, "roots", f)
+    assert (rc, "1 time signature(s) were skipped" in out) == (0, len(events) == 2), out
+    rc, out, _ = run(capsys, "roots", f, "--json")
+    assert rc == 0 and json.loads(out), out

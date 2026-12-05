@@ -71,8 +71,9 @@ class _Step(argparse.Action):
 def _transform(sub) -> None:
     tr = sub.add_parser("transform", help="select notes by their fields and change them, as Logic's Transform window does",
                         description="Each --op changes one field of every selected note; a --preset is a named set of "
-                                    "operations. Consecutive --op flags apply in one pass, reading each note as it was; "
-                                    "each --preset is its own pass. Notes outside the selection and every other event "
+                                    "operations. Consecutive --op flags apply in one pass, reading each note as it was "
+                                    "(with a bass map, their pitch operations first, in a pass of their own); each "
+                                    "--preset is its own pass. Notes outside the selection and every other event "
                                     "are written back unchanged.")
     tr.add_argument("input", nargs="?", help="the .mid file to read")
     tr.add_argument("-o", "--out", help="the .mid file to write")
@@ -253,7 +254,9 @@ def _library(sub) -> None:
     ba.add_argument("--roots-from", metavar="FILE", help="take the chords a bassline implies, as `groovebin roots` does")
     ba.add_argument("-o", "--out", required=True, help="the .mid file to write")
     ba.add_argument("--map", choices=ALL_NAMES, help="the bass map to write in; also read for --roots-from's keyswitches")
-    ba.add_argument("--mute", action="store_true", help="the map's loud-mute keyswitch on every snare the bass leaves open")
+    ba.add_argument("--mute", action="store_true", help="the map's loud-mute keyswitch on each snare inside the chords "
+                                                         "with no note of the line, keyswitches aside, starting within "
+                                                         "a 32nd note of it")
     ba.add_argument("--approach", type=_decimal, metavar="PCT", help="how often a change gets an approach note, 0-100 "
                                                                    "(default 58.8; 0 with --push, --root-only or a rest)")
     ba.add_argument("--on", choices=("kick", "kick,snare"), default="kick", help="the drum strokes that get a note (default kick)")

@@ -3,6 +3,58 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [0.11.0] — 2026-12-05
+
+### Changed
+- `bass --chords` by rules, with only rests over the drums and `--approach` above 0, is refused as a chart of rests,
+  not for its approach rate.
+- `bass` by rules refuses chords that start a 32nd note or less apart, the same chord repeated included.
+- `bass` by rules refuses a drum file with fewer than 8 ticks a quarter note, naming it.
+- `harmony.chart_spans`, and with it `bass`, `analyze` and `transform --preset follow`, refuses a chart bar
+  with more chords and rests than ticks.
+- `transform` names a `--preset follow=CHART` whose chart is refused by the whole `follow=CHART` text as given, quoted
+  and escaped as Python's `repr` writes it, so the refusal is one line.
+- `feel`'s first line names the `--from` file by its path as given, not its file name.
+- `transforms.retimed` takes any sequence of notes or events.
+- `Operation.value` and `transforms.apply`'s value are a number, a pair (`tuple[float, float]`) or None, where any
+  sequence of numbers type-checked before.
+- `transforms.velocity_band` and a crescendo from `transforms.operations` give the band as a pair.
+
+### Fixed
+- On stdout, text from the command line that holds a character Python does not count as printable is shown in quotes
+  as `repr` writes it, whether a path (`index`'s folder and `--db` as `pathlib` writes them), a file name taken from
+  one or other text; in an error that exits 1 each line break is written as `repr` escapes it, so neither adds a line.
+- `bass` by rules writes each approach note at its drawn interval from the new bass note. The fifth goes a fourth
+  below or a fifth above the new bass note, whichever is nearer the note before the approach, and when both are as
+  near, the lower of those inside `--low` to `--high`. An approach that would fall outside `--low` to `--high`, or
+  within a 32nd note after the start of the note before it, is left out. The new bass note takes the octave it would
+  with no approach, so a line can sit an octave or more from 0.10.0's after one.
+- The usage page and `transform --help` say that with a bass map a run of `--op` flags applies its pitch operations
+  first, in a pass of their own.
+- `song.rescale` keeps the part's `nested_ons`, as it keeps `orphan_offs`.
+- `song.rescale`: of the notes of one pitch and channel that start on one tick at the new PPQ, where none rounds to a
+  length, those that had a length and started on the earliest old tick of any that had a length keep one tick, and the
+  rest keep none. The part's end, where it has one, is the later of its own end rounded half up and the latest note
+  end. `analyze --drums`, `bass --roots-from` and `index` read files at other PPQs through it; an index built before
+  keeps such notes at no length until `index` builds it again.
+- `song.merged` keeps the tracks' `orphan_offs` and `nested_ons`, summed.
+- The usage page and the `--mute` refusal no longer say that `--on kick,snare` leaves no snare open.
+- The usage page says that `generate --crash` works before timing and velocity are humanised, that the downbeat
+  is the bar's first 32nd note, that the hi-hat pedal keeps its stroke, and how loud a crash is with nothing on the
+  downbeat: the fill bar's loudest note, its own crash included, else velocity 100.
+- A `bass --mute` keyswitch ends by the next rest or the end of the last chord, as the line's notes do,
+  and by the next keyswitch.
+- The usage page and `bass_line`'s docstring say that a kick, or a snare given notes, in a rest a 32nd note or less
+  before the chord after it can give that chord its bass note.
+- `library.bass_rules.bass_line` gives the same line for its chords in any order, and refuses a chord with no
+  length and chords that overlap.
+- `roots` and `analyze` without `--json`, `bass` and `feel` say how many time signatures were skipped, as `notes`
+  does.
+- `feel --from FILE`, and `search --like FILE` without `--json`, say how many of that file's time signatures were
+  skipped, on a line that leads with its path as given.
+- In `bass` by rules, a stroke in the rest after a chord a 32nd note long or less, with no other stroke within a 32nd
+  note of it, is no longer played on that chord; it can give the chord after the rest its bass note.
+
 ## [0.10.0] — 2026-11-30
 
 ### Added

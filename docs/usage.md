@@ -35,7 +35,10 @@ groovebin needs Python 3.12 or newer. From a checkout, for development:
 
 `groovebin --version` prints the installed version. A MIDI file a command reads or writes is a Standard
 MIDI File, format 0 or 1. An error is one line on stderr and exit status 1; a malformed command line
-prints its usage and exits 2.
+prints its usage and exits 2. On stdout, text from the command line that holds a character Python does not count as
+printable (`str.isprintable`), a tab or a line break among them, is shown in quotes as `repr` writes it, whether a
+path (`index`'s folder and `--db` as `pathlib` writes them), a file name taken from one or other text; in an error
+that exits 1, each character `str.splitlines` breaks a line at is written as `repr` escapes it.
 
 ### groovebin remap
 
@@ -143,7 +146,9 @@ every selected note, and a `--preset` is a named set of operations with one valu
 selection, and every other event, are written back unchanged, and a selected note keeps every field no
 operation names. The selection is read once, from the file as it was; every step works on those notes.
 Consecutive `--op` flags apply in one pass, each reading the note as it was (a second operation on one field
-reads the first's result); each `--preset` is its own pass. A field an operation writes is held to its range —
+reads the first's result), but with a bass map their pitch operations go first, in a pass of their own over the
+selected notes that are not keyswitches, and the others follow in a second pass over every selected note; each
+`--preset` is its own pass. A field an operation writes is held to its range —
 pitch 0–127, velocity 1–127, channel 1–16, a length of at least one tick — and a note that would move before
 the track's start is refused. As `groovebin remap` does, it says apart how many note-offs in the input found
 more than one note of their pitch open and how many pairs of one pitch the result leaves nested inside one
@@ -216,8 +221,9 @@ slash chord as a bassline does: with `--upper` the notes are an upper part, so a
 its bass note is left to the bass, and `--chords` is needed. The chords the notes were played over are `--chords`,
 a chart as `groovebin roots` prints it, else the ones `roots` reads from the transformed tracks' notes — a reading
 made for basslines, so give `--chords` for any other part; a `chords` line at the head of the run says which.
-Both charts are laid from bar 1 and repeat when shorter. A note a 32nd note or less before a chord change on
-either chart counts as on the change, since a played downbeat often comes early.
+Both charts are laid from bar 1 and repeat when shorter; a bar with more chords than ticks is refused. A note a
+32nd note or less before a chord change on either chart counts as on the change, since a played downbeat often
+comes early.
 
 Nothing is added, dropped or shortened: the run counts the notes that took the chord of a change they lead into,
 the notes held into a chord they are not in, and the notes that landed on a pitch another note of their start and
@@ -271,7 +277,9 @@ strikes near the same grid line twice in a bar, only the nearer stroke counts, s
 pull the backbeat. The grid is the reference's own: sixteenths when its hands play sixteenths, else eighths,
 since a triplet shuffle's off-beat sits nearer the next sixteenth than the "and". Without `--map` there
 are no hands to read and the grid is sixteenths, so name `--grid 8` for a shuffle. Every other event comes
-back as it was. A `--from` ending in `.mid`, or holding a `/`, that is not a file is refused as a missing file.
+back as it was. It says how many of this file's time signatures were skipped, as `groovebin notes` does, and
+how many of a reference file's, on a line that leads with its path as given. A `--from` ending in `.mid`, or
+holding a `/`, that is not a file is refused as a missing file.
 
 | Flag | |
 |---|---|
@@ -296,7 +304,8 @@ reads as it is. The snare lane holds the sidestick; the hands are the hi-hat, le
 note rounding onto a bar line starts the next bar, the last note's included. A bar whose meter holds no whole
 number of sixteenths prints empty and says so, and the last line then says there are no lanes to search with,
 as it does for a file with no kick, snare or hands note. Fills are not marked: telling one from notes alone
-reads too many tom grooves and phrase ends as fills to be worth printing.
+reads too many tom grooves and phrase ends as fills to be worth printing. Without `--json`, it says how many
+time signatures were skipped, as `groovebin notes` does.
 
 | Flag | |
 |---|---|
@@ -315,7 +324,8 @@ Prints the chords a bassline implies, one chart cell a bar: `| Am | F G | E5 |`.
 class held longest in it, the note on the bar counting three times; a bar splits into two chords when each
 half has a root of its own that holds 80% of it. A chord is major or minor when the bass holds its third
 for at least 5% of it, and otherwise a power chord (`A5`), since a bassline seldom says which. A bar with
-no notes keeps the chord before it.
+no notes keeps the chord before it. Without `--json`, it says how many time signatures were skipped, as
+`groovebin notes` does.
 
 Measured beat by beat on the 9,018 chords EZbass labels the 1,256 grooves it installs with, the root read
 matches the label's bass note on 89.7% of beats (the label's root on 87.7%, the gap being slash chords).
@@ -356,9 +366,11 @@ the bassline's PPQ: the share of bass onsets on a kick, of kicks with a bass ons
 A `scale` line names the scale the line holds, as `groovebin roots` finds it. With `--chords`, a chart that
 repeats when it is shorter than the line: the share of chord changes with the new chord's bass note on
 them, and how long the bass holds the chord's own root, third, fifth and seventh, and other notes — B is
-not a seventh over C7, whose seventh is B flat. An onset within a 32nd note of another counts as with it,
-and only the bassline's own bars count: drums that run past it are left out. With `--map ezbass`,
-keyswitches are counted by what they do instead of being read as notes.
+not a seventh over C7, whose seventh is B flat. A bar of the chart with more chords than ticks is refused.
+An onset within a 32nd note of another counts as with it, and only the bassline's own bars count: drums
+that run past it are left out. With `--map ezbass`, keyswitches are counted by what they do instead of
+being read as notes. Without `--json`, it says how many of the bassline's time signatures were skipped, as
+`groovebin notes` does.
 
 | Flag | |
 |---|---|
@@ -385,13 +397,21 @@ the chords they are labelled with:
   put it on 94% of changes
 - a chord tone between changes, drawn in the proportions they play them: root 54, fifth 13, third 7,
   seventh 6.5 (a tone the chord lacks becomes the root)
-- with `--approach` percent likelihood (default 58.8, the share of their changes led into this way), an
-  approach note one or two sixteenths before a change the line has not already reached: a half or whole
-  step below or above the new bass note, or a fifth above it
-- each note in the octave nearest the one before, inside `--low` to `--high`, and held to the next note,
-  two beats at most
+- with `--approach` percent likelihood (default 58.8, the share of their changes led into this way), an approach
+  note one or two sixteenths before a change with no other note starting in the two sixteenths before it. Its
+  interval from the new bass note is drawn in the proportions they play them: a half step below 13.1, a whole step
+  above 11.4, a half step above 11.3, a whole step below 8, the fifth 15. The fifth goes a fourth below or a fifth
+  above the new bass note, whichever is nearer the note before the approach, and when both are as near, the lower
+  of those inside `--low` to `--high`. An approach that would fall outside `--low` to `--high`, or within a 32nd
+  note after the start of the note before it, is left out
+- every note but an approach note in the octave nearest the note before it (an approach note does not count as
+  that note), inside `--low` to `--high`, and held until the next note, a rest or the end of the last chord, two
+  quarter notes at most
 
-A change, in these rules, is a new bass note: `Am` to `Am7` is none, `C` to `C/E` is one.
+A change, in these rules, is a new bass note: `Am` to `Am7` is none, `C` to `C/E` is one. A sixteenth is a quarter
+of the drum file's ticks per quarter note, an eighth half of them and a 32nd an eighth of them, each rounded down. The
+rules refuse chords that start a 32nd note or less apart, the same chord repeated included. The rules refuse a
+drum file with fewer than 8 ticks a quarter note, and a chart bar with more chords and rests than ticks.
 
 Three options change those rules, for a line that plays its roots with the kick and the snare:
 
@@ -406,11 +426,13 @@ Three options change those rules, for a line that plays its roots with the kick 
 
 A `-` or `N.C.` in the chart, written exactly so, is a rest: it takes a chord's share of its bar (`| A5 - |` is
 half a bar of A5 and half a bar of rest), and no note starts or rings in it, whatever the drums play there. The
-chord after a rest gets no note of its own: the first stroke the line plays in it, or in the chords straight
-after it that keep its bass note, takes that bass note and is never pushed. A note that a stroke would
-put within a 32nd note of the chart's first beat, of a change, or of where the chords come back after a rest is
-played there instead. A chart that leaves the drums' bars with no chord at all is refused. Only the rules take a
-rest: with `--library`, and in every other command's chart, one is refused.
+rules let no note ring past the last chord either. The chord after a rest gets no note of its own: the first
+note in it, or, if it has none, in the chords straight after it that keep its bass note, is that bass note and is
+never pushed. A kick, or a snare with `--on kick,snare`, in a rest a 32nd note or less before the chord after it
+can give that chord its bass note, at that chord's start. A note that a stroke in the chords would put within a
+32nd note of any of these is played there instead: the first chord's start, a change, and where the chords come
+back after a rest. A chart that leaves the drums' bars with no chord at all is refused. Only the rules take a rest:
+with `--library`, and in every other command's chart, one is refused.
 
 With `--push`, `--root-only`, or a rest anywhere in the chart, no approach notes are written: `--approach` is
 then 0 unless given, and a rate above 0 is refused.
@@ -429,13 +451,16 @@ under the vibrato (CC 1), sustain (CC 64), damping (CC 67) and pitch bend its so
 to rest where its source had set none, so a pedal one groove held does not stay down in the next. `--role`
 and `--tempo` narrow the bars it picks from, and the report names each bar's source.
 
-`--roots-from` takes the chords from another bassline instead, as `groovebin roots` reads them, and prints
-the chart it used. With `--map ezbass`, `--mute` puts EZbass's loud-mute keyswitch on each snare the bass
-leaves open, as its own "snare to mute" does; with `--on kick,snare` no snare is left open and `--mute` is
-refused. The file holds the drum file's tempo and meter on a first
-track and the line on a second, at its PPQ. The report counts the notes on kicks, the chord changes, the
-approach notes and the mutes, and the notes on snares and the pushes when those are asked for; a note that was
-already on the new bass note, in any octave, is not counted as a push. The same seed and files give the same line.
+`--roots-from` takes the chords from another bassline instead, as `groovebin roots` reads them, and prints the
+chart it used. With `--map ezbass`, `--mute` puts EZbass's loud-mute keyswitch, as its own "snare to mute" does,
+on each snare the bass leaves open: one inside the chords with no note of the line, keyswitches aside, starting
+within a 32nd note of it. `--mute` is refused with `--on kick,snare`. The `--mute` keyswitches are not notes in
+these rules: none is the note before another or the next note, and each ends by the next keyswitch, the next rest
+or the end of the last chord. The file holds the drum file's tempo and meter on a first track and the line on a
+second, at its PPQ. The report counts the notes on kicks, the chord changes, the approach notes and the mutes, and
+the notes on snares and the pushes when those are asked for; a note that was already on the new bass note, in any
+octave, is not counted as a push. It says how many of the drum file's time signatures were skipped, as
+`groovebin notes` does. The same seed and files give the same line.
 
 | Flag | |
 |---|---|
@@ -446,7 +471,7 @@ already on the new bass note, in any octave, is not counted as a push. The same 
 | `--roots-from FILE` | take the chords from a bassline instead |
 | `-o`, `--out FILE` | the file to write (required) |
 | `--map MAP` | the bass map to write in, and to read `--roots-from`'s keyswitches with |
-| `--mute` | the map's loud-mute keyswitch on each snare the bass leaves open; not with `--library` |
+| `--mute` | the map's loud-mute keyswitch on each snare inside the chords with no note of the line, keyswitches aside, starting within a 32nd note of it; not with `--library` or `--on kick,snare` |
 | `--approach PCT` | how often a change gets an approach note, 0–100 (default 58.8; 0 with `--push`, `--root-only` or a rest in the chart, where more is refused); not with `--library` |
 | `--on kick\|kick,snare` | the drum strokes that get a note (default `kick`); not with `--library` |
 | `--root-only` | the chord's bass note in place of the chord tones drawn by rate; not with `--library` |
@@ -544,7 +569,9 @@ pattern counts: each onset one bar has and the other lacks costs 1, or 0.5 for t
 when it pairs with an unmatched onset of the other a sixteenth away, each onset pairing once. The
 distance is that cost averaged over the query's bars. A pattern with no bar the length of a query bar is
 left out, as is the query pattern itself; every other filter still applies. A `--like` ending in `.mid`,
-or holding a `/`, that is not a file is refused as a missing file rather than read as an id.
+or holding a `/`, that is not a file is refused as a missing file rather than read as an id. Without
+`--json`, a line after the rows says how many of a `--like` file's time signatures were skipped, as
+`groovebin notes` does, leading with its path as given.
 
 `--rhythm` ranks the same way against a rhythm typed as lanes: `kick=`, `snare=` or `hands=`, then a
 character per sixteenth, `x` for a stroke and `.` for none, and `|` between bars. Only the lanes given
@@ -631,8 +658,11 @@ bar it replaces. The listing adds how many bars are exact, the steps off and the
 Bars from different patterns can join awkwardly, and two options smooth the joins. Without them, a seed
 gives the same notes at the same times it always has:
 
-- `--crash` puts a crash — the map's `cymbal 1` — on the downbeat after each fill, at the loudest
-  velocity there, in place of the hat or ride stroke on that downbeat. A bar with a cymbal on its downbeat
+- `--crash` works on the bars before timing and velocity are humanised. It puts a crash — the map's `cymbal 1` —
+  on the downbeat after each fill, in place of the hands (the hi-hat but not its pedal, and the ride) on that
+  downbeat. The downbeat is the bar's first 32nd note: a note that starts in it is on the downbeat. The crash is as
+  loud as the loudest note on the downbeat, else the loudest note in the fill bar, a crash it took itself included,
+  else velocity 100. A bar with a `cymbal` note (a term starting `cymbal`, which the ride's is not) on its downbeat
   already is left alone, and a fill that ends the phrase gets none.
 - `--level` scales each bar's velocities so its kick and snare median matches the first such median in
   the phrase, before the velocity is humanised. The picks and the timing stay as the seed gives them.

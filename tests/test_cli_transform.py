@@ -2,10 +2,13 @@
 comes back as the Song it was."""
 
 import random
+from dataclasses import replace
 
+import pytest
 from transform_fixture import NOTES, build, mid, run
 
 from groovebin.events import Note
+from groovebin.maps import note_map
 from groovebin.midi import read
 from groovebin.transforms import PRESETS, Operation, apply_all
 
@@ -150,3 +153,48 @@ def test_consecutive_ops_with_no_map_are_one_pass_over_the_notes(tmp_path, capsy
     rng = random.Random(7)
     apart = apply_all(apply_all(part, None, ops[:1], seed=rng), None, ops[1:], seed=rng)
     assert fields(read(out.read_bytes()).tracks[0]) == fields(apply_all(part, None, ops, seed=7)) != fields(apart)
+
+
+KEYSWITCHED = (Note(0, 120, 1, 16, 90), Note(0, 240, 1, 40, 100), Note(480, 240, 1, 43, 80), Note(960, 120, 1, 15, 70),
+               Note(960, 240, 1, 45, 110), Note(1440, 240, 1, 47, 60))
+CHOSEN = {None: lambda n: True, "velocity>60": lambda n: n.velocity > 60, "pitch>42": lambda n: n.pitch > 42}
+
+
+@pytest.mark.parametrize("chosen", list(CHOSEN))
+@pytest.mark.parametrize("map_name", ["gm", "addictive-drums-2", "ezbass"])
+def test_with_a_bass_map_the_pitch_operations_of_a_run_go_first_in_a_pass_over_the_selected_played_notes(
+        tmp_path, capsys, map_name, chosen):
+    """Random draws come note by note in a pass, so the seed tells one pass from two and either order of two. The pitch
+    operation is written second, and keyswitches sit among the played notes: a draw spent on one shows. Each --select
+    leaves out a played note; ``pitch>42`` leaves out both keyswitches, and the pitch pass moves one of its notes to 42,
+    so a selection read again before the second pass would give that pass other notes."""
+    src, out = mid(tmp_path, *KEYSWITCHED), tmp_path / "out.mid"
+    rc, text, _ = run(capsys, "transform", src, "-o", out, "--map", map_name, "--seed", "7",
+                      *(("--select", chosen) if chosen else ()),
+                      "--op", "random:velocity=20", "--op", "random:pitch=3", "--op", "random:length=50")
+    assert rc == 0, text
+    part = read(src.read_bytes()).tracks[0]
+    part = replace(part, notes=tuple(replace(n, tag=k) for k, n in enumerate(part.notes)))
+    wanted = {n.tag for n in part.notes if CHOSEN[chosen](n)}
+    pitch = [Operation("pitch", "random", 3)]
+    others = [Operation("velocity", "random", 20), Operation("length", "random", 50)]
+
+    def selected(p):
+        return frozenset(i for i, n in enumerate(p.notes) if n.tag in wanted)
+
+    def played(p):
+        return frozenset(i for i in selected(p) if not note_map("ezbass").is_keyswitch(p.notes[i].pitch))
+
+    fields = lambda p: [(n.tick, n.pitch, n.velocity, n.length) for n in p.notes]  # noqa: E731
+    one = apply_all(part, selected(part), [others[0], *pitch, others[1]], seed=7)
+    rng = random.Random(7)
+    moved = apply_all(part, played(part), pitch, seed=rng)
+    first = apply_all(moved, selected(moved), others, seed=rng)
+    rng = random.Random(7)
+    after = apply_all(part, selected(part), others, seed=rng)
+    second = apply_all(after, played(after), pitch, seed=rng)
+    assert len({str(fields(p)) for p in (one, first, second)}) == 3
+    assert chosen != "pitch>42" or {n.tag for n in moved.notes if CHOSEN[chosen](n)} < wanted
+    written = fields(read(out.read_bytes()).tracks[0])
+    assert written == fields(first if map_name == "ezbass" else one)
+    assert all((n.tick, n.pitch, n.velocity, n.length) in written for n in part.notes if n.tag not in wanted)

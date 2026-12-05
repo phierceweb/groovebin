@@ -122,9 +122,11 @@ def unpair(part: Part) -> list[tuple[int, bytes]]:
 
 
 def merged(song: Song) -> Part:
+    """Every track's notes and events in one Part, its orphan note-offs and nested note-ons summed."""
     ends = [t.end for t in song.tracks if t.end is not None]
     return Part(song.ppq, [n for t in song.tracks for n in t.notes],
-                [e for t in song.tracks for e in t.events], end=max(ends) if ends else None)
+                [e for t in song.tracks for e in t.events], end=max(ends) if ends else None,
+                orphan_offs=sum(t.orphan_offs for t in song.tracks), nested_ons=sum(t.nested_ons for t in song.tracks))
 
 
 def _metas(song: Song, meta_type: int) -> list[Event]:
@@ -205,14 +207,24 @@ def with_keys(song: Song, keys: KeyMap) -> Song:
 
 
 def rescale(part: Part, ppq: int) -> Part:
-    """The Part at another PPQ; note starts, note ends and event ticks each round half up."""
+    """The Part at another PPQ: note starts, note ends and event ticks each round half up. Of the notes of one pitch and
+    channel that start on one tick at the new PPQ, where none rounds to a length, those that had a length and started
+    on the earliest old tick of any that had a length keep one tick, and the rest keep none. The part's end, where it
+    has one, is the later of its own end rounded half up and the latest note end."""
     def scale(tick: int) -> int:
         return (tick * ppq + part.ppq // 2) // part.ppq
 
-    notes = [replace(n, tick=scale(n.tick), length=scale(n.end) - scale(n.tick)) for n in part.notes]
+    sounding = {(n.channel, n.pitch, scale(n.tick)) for n in part.notes if scale(n.end) > scale(n.tick)}
+    earliest: dict[tuple[int, int, int], int] = {}
+    notes = []
+    for n in part.notes:
+        start, length = scale(n.tick), scale(n.end) - scale(n.tick)
+        if n.length and not length and (n.channel, n.pitch, start) not in sounding:
+            length = int(earliest.setdefault((n.channel, n.pitch, start), n.tick) == n.tick)
+        notes.append(replace(n, tick=start, length=length))
     events = [replace(e, tick=scale(e.tick)) for e in part.events]
-    end = None if part.end is None else scale(part.end)
-    return Part(ppq, notes, events, end=end, orphan_offs=part.orphan_offs)
+    end = None if part.end is None else max([scale(part.end)] + [n.end for n in notes])
+    return Part(ppq, notes, events, end=end, orphan_offs=part.orphan_offs, nested_ons=part.nested_ons)
 
 
 def nested_overlaps(part: Part) -> list[tuple[Note, Note]]:

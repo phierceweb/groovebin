@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from groovebin.cli import main
 from groovebin.events import Event, Note
 from groovebin.midi import write
@@ -74,3 +76,14 @@ def test_a_last_note_rounding_onto_the_next_bar_line_starts_that_bar(tmp_path, c
 def test_a_file_with_no_kick_snare_or_hands_has_no_lanes_to_search_with(tmp_path, capsys):
     rc, out, _err = run(capsys, "anchors", drums(tmp_path / "in.mid", [(0, 45), (960, 47)]), "--map", "gm")
     assert rc == 0 and out.splitlines()[-1] == "no lanes for search --rhythm: no kick, snare or hands note"
+
+
+@pytest.mark.parametrize("meters", [(FOUR_FOUR, b"\xff\x58\x04\x00\x02\x18\x08"), (FOUR_FOUR,)])
+def test_a_skipped_time_signature_is_counted_without_json_and_left_out_of_it(tmp_path, capsys, meters):
+    f = tmp_path / "in.mid"
+    notes = tuple(Note(t, 60, 10, p, 100) for t, p in BEAT)
+    f.write_bytes(write(Song(960, 1, (Part(960, (), tuple(Event(0, m) for m in meters)), Part(960, notes)))))
+    rc, out, _ = run(capsys, "anchors", f, "--map", "gm")
+    assert (rc, "1 time signature(s) were skipped" in out) == (0, len(meters) == 2), out
+    rc, out, _ = run(capsys, "anchors", f, "--map", "gm", "--json")
+    assert rc == 0 and json.loads(out), out

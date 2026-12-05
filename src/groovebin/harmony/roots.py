@@ -93,15 +93,27 @@ def chart_text(spans: list[Span], meters: MeterMap, bars: int) -> str:
 
 def chart_spans(bars_of_chords: Sequence[Sequence[Chord | None]], meters: MeterMap, bars: int) -> list[Span]:
     """A chart laid over ``bars`` bars from bar 1, looping when it is shorter; a bar's chords share it evenly, the
-    last taking what an uneven split leaves. A rest (None) takes its share and leaves no span."""
+    last taking what an uneven split leaves. A rest (None) takes its share and leaves no span. A bar with more chords
+    and rests than ticks is refused."""
     spans = []
     for bar in range(1, bars + 1):
         chords = bars_of_chords[(bar - 1) % len(bars_of_chords)]
         lo = meters.bar_line(bar)
         size = meters.bar_ticks(lo)
+        if size < len(chords):
+            rests = chords.count(None)
+            held = " and ".join(_counted(n, word) for n, word in ((len(chords) - rests, "chord"), (rests, "rest")) if n)
+            own = (bar - 1) % len(bars_of_chords) + 1
+            laid = "" if own == bar else f", laid at bar {bar},"
+            raise ValueError(f"bar {own} of the chart{laid} holds {held} in {_counted(size, 'tick')}: each needs a tick "
+                             "at least")
         edges = [lo + size * k // len(chords) for k in range(len(chords))] + [lo + size]
         spans += [Span(a, b, c) for a, b, c in zip(edges[:-1], edges[1:], chords, strict=True) if c is not None]
     return spans
+
+
+def _counted(number: int, word: str) -> str:
+    return f"{number} {word}" + ("" if number == 1 else "s")
 
 
 def root_notes(spans: Sequence[Span], octave: int = 2) -> tuple[Note, ...]:

@@ -1,5 +1,6 @@
 import random
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 from library_fixture import index as fixture_index
@@ -179,9 +180,13 @@ def test_a_phrase_in_another_map_can_drop_what_has_no_counterpart(pool):
 
 
 def test_the_song_holds_the_phrase_its_meter_and_the_first_bars_tempo(pool):
+    """At 92.4 and 130.6 bpm a quarter is 649,350.6… and 459,418.07… µs: the tempo is written to the nearest µs, up
+    and down, from the tempo as it is, not rounded to a whole bpm first."""
     ph = phrase(pool, bars=4, seed=2)
     song = read(write(phrase_song(ph)))
     assert (song.ppq, meter_map(song).changes, tempo_map(song).bpm(0)) == (960, ((0, 4, 4),), pytest.approx(ph.tempo, abs=1e-3))
+    for bpm, usec in ((92.4, 649351), (130.6, 459418)):
+        assert tempo_map(read(write(phrase_song(replace(ph, tempo=bpm))))).points == ((0, usec),)
     assert sorted((n.tick, n.pitch, n.velocity, n.length) for n in merged(song).notes) == \
            sorted((n.tick, n.pitch, n.velocity, n.length) for n in ph.notes)
     assert song.tracks[1].name == "Generated 2"

@@ -2,6 +2,7 @@
 splits in half only when each half has a root of its own, and a third the bass holds names the quality."""
 
 import pytest
+from doc_sentences import holds, section
 
 from groovebin.events import Note
 from groovebin.harmony import Chord, Span, chart, chart_spans, chart_text, root_notes, roots
@@ -74,3 +75,51 @@ def test_root_notes_put_each_spans_lowest_note_in_the_octave():
     assert root_notes(spans, octave=-1)[0].pitch == 9
     with pytest.raises(ValueError, match="octave 9 puts A at 129, outside 0-127"):
         root_notes(spans, octave=9)
+
+
+@pytest.mark.parametrize(("text", "ppq", "refused"), [
+    ("| C D E F |", 1, False),         # four chords in a four-tick bar: a tick each
+    ("| C D E F G |", 1, True),        # five in four ticks
+    ("| C - E F |", 1, False),
+    ("| C - E F - |", 1, True),        # a rest counts as a cell
+    ("| C D E F G |", 2, False),       # eight ticks
+])
+def test_a_bar_with_more_chords_and_rests_than_ticks_is_refused(text, ppq, refused):
+    meters = MeterMap(ppq, ((0, 4, 4),))
+    if refused:
+        with pytest.raises(ValueError, match=r"^bar 1 of the chart holds \d chords( and \d rests)? in 4 ticks: each "
+                                             r"needs a tick at least$"):
+            chart_spans(chart(text, rests=True), meters, 1)
+    else:
+        assert all(s.end > s.start for s in chart_spans(chart(text, rests=True), meters, 1))
+
+
+REFUSAL_COPIES = (
+    ("docs/usage.md", "### groovebin transform\n", "Both charts are laid from bar 1 and repeat when shorter; a bar with "
+                                                   "more chords than ticks is refused."),
+    ("docs/usage.md", "### groovebin analyze\n", "A bar of the chart with more chords than ticks is refused."),
+    ("docs/api.md", "## Harmony\n", "`chart_spans(chart, meters, bars)` lays a chart over bars as `Span`s, repeating a "
+                                    "shorter chart, and refuses a bar with more chords and rests than ticks."),
+)
+
+
+def test_the_refusal_is_given_word_for_word_where_the_docs_describe_it():
+    """The bass section's and the CHANGELOG's copies are pinned with the bass sentences."""
+    assert all(holds(section(where, start), sentence) for where, start, sentence in REFUSAL_COPIES)
+    assert holds(chart_spans.__doc__ or "", "A bar with more chords and rests than ticks is refused.")
+
+
+@pytest.mark.parametrize(("text", "ppq", "changes", "bars", "message"), [
+    ("| C D E F G |", 1, ((0, 4, 4),), 1, "bar 1 of the chart holds 5 chords in 4 ticks"),
+    ("| C - E F - |", 1, ((0, 4, 4),), 1, "bar 1 of the chart holds 3 chords and 2 rests in 4 ticks"),
+    ("| C | C D E F G |", 1, ((0, 4, 4),), 2, "bar 2 of the chart holds 5 chords in 4 ticks"),
+    ("| C D E F G |", 2, ((0, 4, 4), (8, 2, 4)), 2, "bar 1 of the chart, laid at bar 2, holds 5 chords in 4 ticks"),
+    ("| C | D E F G A |", 2, ((0, 4, 4), (32, 2, 4)), 6, "bar 2 of the chart, laid at bar 6, holds 5 chords in 4 ticks"),
+    ("| C - |", 1, ((0, 1, 4),), 1, "bar 1 of the chart holds 1 chord and 1 rest in 1 tick"),
+    ("| - - |", 1, ((0, 1, 4),), 1, "bar 1 of the chart holds 2 rests in 1 tick"),
+])
+def test_the_refusal_names_the_charts_bar_where_it_is_laid_and_what_the_bar_holds(text, ppq, changes, bars, message):
+    """The chart's bar and the bar it is laid at differ where the chart repeats; counts, bars and ticks differ."""
+    with pytest.raises(ValueError) as refused:
+        chart_spans(chart(text, rests=True), MeterMap(ppq, changes), bars)
+    assert str(refused.value) == f"{message}: each needs a tick at least"

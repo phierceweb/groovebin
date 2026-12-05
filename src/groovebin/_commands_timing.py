@@ -55,7 +55,7 @@ def _ramp(text: str, meters: MeterMap, ppq: int) -> tuple[int, int, float, float
 
 
 def cmd_tempo(args: argparse.Namespace) -> int:
-    song, name = read_song(args.input), Path(args.input).name
+    song, name = read_song(args.input), _views.given(Path(args.input).name)
     meters, tempos = meter_map(song), tempo_map(song)
     if args.edits:
         if not args.out:
@@ -73,12 +73,12 @@ def cmd_tempo(args: argparse.Namespace) -> int:
     if skipped := skipped_meters(song):
         print(_views.meter_warning(skipped))
     if args.edits:
-        print(f"out : {args.out}")
+        print(f"out : {_views.given(args.out)}")
     return 0
 
 
 def cmd_key(args: argparse.Namespace) -> int:
-    song, name = read_song(args.input), Path(args.input).name
+    song, name = read_song(args.input), _views.given(Path(args.input).name)
     kit = note_map(args.map) if args.map else None
     if kit is not None and kit.kind == "drums":
         raise InvalidInputError(f"{args.map} is a drum map: a key is estimated from pitched notes")
@@ -104,5 +104,5 @@ def cmd_key(args: argparse.Namespace) -> int:
     if skipped := skipped_meters(song):
         print(_views.meter_warning(skipped))
     if args.keys:
-        print(f"out : {args.out}")
+        print(f"out : {_views.given(args.out)}")
     return 0

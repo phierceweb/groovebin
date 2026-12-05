@@ -43,20 +43,22 @@ class Range:
 class Operation:
     field: str
     op: str
-    value: float | Sequence[float] | None = None
+    value: float | tuple[float, float] | None = None
 
 
 def _is_number(value: object) -> TypeGuard[float]:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def velocity_band(value: object) -> Sequence[float]:
+def velocity_band(value: object) -> tuple[float, float]:
     """A ``LO..HI`` velocity pair, each inside 1-127; HI below LO is a ramp downwards, not an error."""
-    if not (isinstance(value, (tuple, list)) and len(value) == 2 and all(_is_number(v) for v in value)):
+    band = tuple(value) if isinstance(value, (tuple, list)) else ()
+    if len(band) != 2 or not all(_is_number(v) for v in band):
         raise ValueError(f"a velocity band is a LO..HI pair, not {value!r}")
-    if not all(1 <= v <= 127 for v in value):
-        raise ValueError(f"a velocity band of {value[0]}..{value[1]} is not inside 1..127")
-    return value
+    lo, hi = band
+    if not (1 <= lo <= 127 and 1 <= hi <= 127):
+        raise ValueError(f"a velocity band of {lo}..{hi} is not inside 1..127")
+    return lo, hi
 
 
 def position_ticks(rng: Range, meters: MeterMap, *, start: int = 0) -> Range:
@@ -217,7 +219,7 @@ def apply_all(part: Part, mask: Mask | None, operations: list[Operation], *, see
     return replace(part, notes=tuple(notes))
 
 
-def apply(part: Part, mask: Mask | None, *, field: str, op: str, value: float | Sequence[float] | None = None,
+def apply(part: Part, mask: Mask | None, *, field: str, op: str, value: float | tuple[float, float] | None = None,
           seed: int | random.Random = 0,
           meters: MeterMap | None = None, start: int = 0) -> Part:
     """One operation on the selected notes; see `apply_all`."""

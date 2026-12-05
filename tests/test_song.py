@@ -1,7 +1,11 @@
 import random
 import time
+from collections import defaultdict
+from fractions import Fraction
+from math import floor
 
 import pytest
+from doc_sentences import CHANGELOG_0_11_0, holds, section
 
 from groovebin.events import Event, Note
 from groovebin.song import Part, Song, merged, meter_map, nested_overlaps, pair, rescale, tempo_map, unpair
@@ -99,6 +103,11 @@ def test_rescale_rounds_each_note_start_and_end_half_up():
     assert (scaled.events[0].tick, scaled.end, scaled.ppq) == (137, 1920, 960)
 
 
+def test_rescale_keeps_what_the_read_counted():
+    part = Part(480, (Note(0, 240, 1, 60, 90),), end=960, orphan_offs=2, nested_ons=3)
+    assert (rescale(part, 960).orphan_offs, rescale(part, 960).nested_ons) == (2, 3)
+
+
 def test_nested_overlaps_names_the_pairs_pairing_cannot_read_back():
     outer, inner, after = Note(0, 960, 10, 36, 90), Note(240, 240, 10, 36, 90), Note(480, 960, 10, 36, 90)
     other_channel = Note(240, 240, 1, 36, 90)
@@ -158,3 +167,126 @@ def test_the_skipped_signatures_are_counted_for_a_caller_to_report():
     assert skipped_meters(song) == 3
     assert skipped_meters(Song(960, 1, (Part(960, (), (sixty_fourth,)),))) == 0
     assert skipped_meters(Song(960, 1, (Part(960),))) == 0
+
+
+def test_rescale_keeps_one_tick_for_a_note_that_had_a_length_and_would_round_to_no_length():
+    """At a tenth of the PPQ, one- and three-tick notes round to no length and keep one tick; a note with no length
+    keeps none."""
+    part = Part(960, (Note(0, 1, 1, 60, 100), Note(5, 1, 1, 62, 100), Note(10, 0, 1, 64, 100), Note(20, 960, 1, 65, 90),
+                      Note(31, 3, 1, 67, 90)))
+    assert [(n.tick, n.length) for n in rescale(part, 96).notes] == [(0, 1), (1, 1), (1, 0), (2, 96), (3, 1)]
+
+
+def test_a_rescaled_note_kept_at_one_tick_neither_overlaps_its_pitch_nor_ends_past_the_part():
+    """Two notes of one pitch and channel starting on one tick: the short one keeps no length rather than overlap the
+    other, while the same pitch on another channel keeps its tick. A note kept at one tick on the part's last tick
+    moves the part's end out to it."""
+    same = rescale(Part(960, (Note(5, 1, 1, 60, 100), Note(14, 50, 1, 60, 100), Note(6, 1, 2, 60, 100)), (), end=960), 96)
+    assert sorted((n.tick, n.length, n.channel) for n in same.notes) == [(1, 0, 1), (1, 1, 2), (1, 5, 1)]
+    last = rescale(Part(960, (Note(959, 1, 1, 60, 100),), (), end=960), 96)
+    assert ([(n.tick, n.length) for n in last.notes], last.end) == ([(96, 1)], 97)
+
+
+def test_of_short_notes_of_one_pitch_and_channel_on_one_new_tick_those_that_started_first_keep_a_tick():
+    """At a tenth of the PPQ, five notes of pitch 60 on channel 1 start on tick 1 and none rounds to a length. The first
+    to start had none; two that had a length start together after it, and a third later. The two keep one tick. A note
+    doubled on two tracks keeps one tick on both."""
+    together = rescale(Part(960, (Note(5, 0, 1, 60, 80), Note(6, 2, 1, 60, 90), Note(7, 3, 1, 60, 100),
+                                  Note(6, 2, 1, 60, 70))), 96)
+    assert sorted((n.velocity, n.tick, n.length) for n in together.notes) == [(70, 1, 1), (80, 1, 0), (90, 1, 1),
+                                                                             (100, 1, 0)]
+    track = Part(960, (Note(5, 3, 1, 60, 100),))
+    doubled = rescale(merged(Song(960, 1, (track, track))), 96)
+    assert [(n.tick, n.length) for n in doubled.notes] == [(1, 1), (1, 1)]
+
+
+RESCALE = ("The Part at another PPQ: note starts, note ends and event ticks each round half up.",
+           "Of the notes of one pitch and channel that start on one tick at the new PPQ, where none rounds to a length, "
+           "those that had a length and started on the earliest old tick of any that had a length keep one tick, and "
+           "the rest keep none.",
+           "The part's end, where it has one, is the later of its own end rounded half up and the latest note end.")
+RESCALE_CHANGELOG = ("`song.rescale`: of the notes of one pitch and channel that start on one tick at the new PPQ, where "
+                     "none rounds to a length, those that had a length and started on the earliest old tick of any that "
+                     "had a length keep one tick, and the rest keep none.",
+                     "The part's end, where it has one, is the later of its own end rounded half up and the latest "
+                     "note end.")
+
+
+def half_up(tick, ppq, new_ppq):
+    return floor(Fraction(tick * new_ppq, ppq) + Fraction(1, 2))
+
+
+def short_notes(number):
+    """Notes of two pitches on two channels crowded onto a few ticks at the new PPQ, some starting exactly half a new
+    tick from one; lengths of none, one tick, a few ticks and longer; an end of none, at the last note's end, past it or
+    before it; events between."""
+    rng = random.Random(number)
+    ppq, new_ppq = rng.choice((7, 96, 100, 192, 480, 960, 1920, 3840)), rng.choice((7, 8, 24, 96, 100, 960))
+    step = max(ppq // new_ppq, 1)
+    halves = [t for t in range(0, 4 * ppq) if (2 * t * new_ppq) % ppq == 0 and (2 * t * new_ppq // ppq) % 2]
+    notes = []
+    for tag in range(rng.randint(1, 10)):
+        tick = rng.choice(halves[:8]) if halves and rng.random() < 0.3 else rng.choice((0, ppq, 2 * ppq)) + rng.randrange(
+            2 * step + 1)
+        length = rng.choice((0, 1, 2, 3, max(step // 2, 1), max(step - 1, 1), step, ppq, 2 * ppq))
+        notes.append(Note(tick, length, rng.choice((1, 2)), rng.choice((60, 61)), rng.randint(1, 127),
+                          rng.choice((None, 64)), tag=tag))
+    events = [Event(rng.randrange(4 * ppq), bytes([0xC0, rng.randrange(128)])) for _ in range(rng.randint(0, 3))]
+    latest = max(n.end for n in notes)
+    end = rng.choice((None, latest, latest + rng.randrange(1, ppq + 1), rng.randrange(latest + 1)))
+    return Part(ppq, notes, events, end=end, orphan_offs=rng.randint(0, 2), nested_ons=rng.randint(0, 2)), new_ppq
+
+
+def test_the_rescale_sentences_hold_over_generated_parts():
+    """The docstring's sentences as a predicate over generated parts; each case the sentences tell apart is reached."""
+    reached = dict.fromkeys(("kept alone", "kept of several", "kept together", "a later one keeps none",
+                             "a note with no length first", "doubled", "beside one that rounds to a length",
+                             "other channel there", "other pitch there", "no length", "half", "end moved", "end kept",
+                             "no end"), 0)
+    for number in range(3000):
+        part, new_ppq = short_notes(number)
+        got = rescale(part, new_ppq)
+        new = {n.tag: half_up(n.tick, part.ppq, new_ppq) for n in part.notes}
+        length = {n.tag: half_up(n.end, part.ppq, new_ppq) - new[n.tag] for n in part.notes}
+        together = defaultdict(list)
+        for n in part.notes:
+            together[n.channel, n.pitch, new[n.tag]].append(n)
+        for (channel, pitch, tick), notes in together.items():
+            had = [n for n in notes if n.length]
+            if any(length[n.tag] for n in notes):
+                reached["beside one that rounds to a length"] += bool(had) and not all(length[n.tag] for n in had)
+                continue
+            if had:
+                first = min(n.tick for n in had)
+                kept = [n for n in had if n.tick == first]
+                for n in kept:
+                    length[n.tag] = 1
+                reached["kept alone" if len(notes) == 1 else "kept together" if len(kept) > 1 else "kept of several"] += 1
+                reached["a later one keeps none"] += len(kept) < len(had)
+                reached["a note with no length first"] += any(not n.length and n.tick <= first for n in notes)
+                reached["doubled"] += len({(n.tick, n.length) for n in kept}) < len(kept)
+                reached["other channel there"] += (3 - channel, pitch, tick) in together
+                reached["other pitch there"] += (channel, 121 - pitch, tick) in together
+        want = {n.tag: (new[n.tag], length[n.tag], n.channel, n.pitch, n.velocity, n.off_velocity) for n in part.notes}
+        assert {n.tag: (n.tick, n.length, n.channel, n.pitch, n.velocity, n.off_velocity) for n in got.notes} == want, number
+        for n in part.notes:
+            reached["no length"] += not n.length
+            reached["half"] += Fraction(n.tick * new_ppq, part.ppq).denominator == 2
+        assert sorted((e.tick, e.data) for e in got.events) == sorted(
+            (half_up(e.tick, part.ppq, new_ppq), e.data) for e in part.events), number
+        latest = max(tick + length for tick, length, *_ in want.values())
+        end = None if part.end is None else max(half_up(part.end, part.ppq, new_ppq), latest)
+        assert (got.end, got.ppq, got.orphan_offs, got.nested_ons) == (end, new_ppq, part.orphan_offs, part.nested_ons)
+        if part.end is None:
+            reached["no end"] += 1
+        else:
+            reached["end moved" if end > half_up(part.end, part.ppq, new_ppq) else "end kept"] += 1
+    assert all(reached.values()), reached
+    assert all(holds(rescale.__doc__ or "", sentence) for sentence in RESCALE)
+    assert all(holds(section(*CHANGELOG_0_11_0), sentence) for sentence in RESCALE_CHANGELOG)
+
+
+def test_merged_sums_the_tracks_orphan_offs_and_nested_ons():
+    song = Song(960, 1, (Part(960, (), (), orphan_offs=2, nested_ons=3), Part(960, (), (), orphan_offs=1, nested_ons=4)))
+    part = merged(song)
+    assert (part.orphan_offs, part.nested_ons) == (3, 7)

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "groovebin"
-version = "0.10.0"
+version = "0.11.0"
 description = "MIDI files, note maps and a pattern library in Python: translate drum maps, transform notes, index and search grooves — no DAW or plug-in needed"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -52,6 +52,7 @@ addopts = "-rs"
 files = ["src/groovebin", "tests/test_typed_api.py"]
 python_version = "3.12"
 check_untyped_defs = true
+warn_unused_ignores = true
 
 [tool.ruff]
 line-length = 100

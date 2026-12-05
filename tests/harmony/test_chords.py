@@ -1,6 +1,7 @@
 import pytest
 
-from groovebin.harmony import Chord, chart, chart_spans, note_number, parse_chord, pitch_class, pitch_name, revoice
+from groovebin.harmony import (QUALITIES, Chord, chart, chart_spans, note_number, parse_chord, pitch_class, pitch_name,
+                               revoice)
 from groovebin.timing import MeterMap
 
 CHORDS = {
@@ -30,6 +31,15 @@ def test_other_spellings(text, chord):
 def test_a_symbol_that_is_not_a_chord_is_refused(bad):
     with pytest.raises(ValueError, match="not a chord symbol"):
         parse_chord(bad)
+
+
+def test_every_quality_spells_its_tones_up_from_the_root():
+    spelled = {name: parse_chord(name).tones for name in
+               ("C", "Cm", "Cdim", "Caug", "Csus2", "Csus4", "C5", "C6", "Cm6", "C7", "Cmaj7", "Cm7", "Cm7b5", "Cdim7")}
+    assert {parse_chord(name).quality for name in spelled} == set(QUALITIES)
+    assert spelled == {"C": (0, 4, 7), "Cm": (0, 3, 7), "Cdim": (0, 3, 6), "Caug": (0, 4, 8), "Csus2": (0, 2, 7),
+                       "Csus4": (0, 5, 7), "C5": (0, 7), "C6": (0, 4, 7, 9), "Cm6": (0, 3, 7, 9), "C7": (0, 4, 7, 10),
+                       "Cmaj7": (0, 4, 7, 11), "Cm7": (0, 3, 7, 10), "Cm7b5": (0, 3, 6, 10), "Cdim7": (0, 3, 6, 9)}
 
 
 def test_tones_and_the_lowest_note():
@@ -109,6 +119,11 @@ def test_a_note_name_across_the_octave_line_keeps_its_octave(name, number):
 def test_a_note_takes_ascii_digits_only(text):
     with pytest.raises(ValueError, match="is not a note: a name with its octave"):
         note_number(text)
+
+
+def test_a_note_number_out_of_range_is_refused():
+    with pytest.raises(ValueError, match="C10 is note 132, not 0-127"):
+        note_number("C10")
 
 
 def test_a_chart_takes_rests_only_when_asked():

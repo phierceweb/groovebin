@@ -1,35 +1,16 @@
 """`groovebin bass`: a bassline written over a drum file's kicks and a chord chart."""
 
-import pytest
+import argparse
 
+import pytest
+from bass_cli_fixture import BAR, METER, TEMPO, bass_notes, drums, run
+
+from groovebin._parsers import build_parser
 from groovebin.cli import main
 from groovebin.events import Event, Note
 from groovebin.harmony import note_number
 from groovebin.midi import read, write
 from groovebin.song import Part, Song
-
-BAR = 3840
-TEMPO = Event(0, b"\xff\x51\x03" + (600000).to_bytes(3, "big"))
-METER = Event(0, bytes([0xFF, 0x58, 4, 4, 2, 24, 8]))
-
-
-def run(capsys, *argv):
-    rc = main([str(a) for a in argv])
-    out, err = capsys.readouterr()
-    return rc, out, err
-
-
-def drums(path, bars=2, ppq=960):
-    scale = ppq / 960
-    notes = tuple(Note(round((b * BAR + t) * scale), round(120 * scale), 10, p, 100)
-                  for b in range(bars) for t, p in ((0, 36), (1920, 36), (960, 38), (2880, 38)))
-    path.write_bytes(write(Song(ppq, 0, (Part(ppq, notes, (TEMPO, METER)),))))
-    return path
-
-
-def bass_notes(path):
-    (track,) = [t for t in read(path.read_bytes()).tracks if t.notes]
-    return track.notes
 
 
 def test_a_line_over_the_kicks_in_the_drums_tempo_and_meter(tmp_path, capsys):
@@ -66,6 +47,18 @@ def test_roots_from_another_bassline(tmp_path, capsys):
     assert [n.pitch % 12 for n in bass_notes(tmp_path / "out.mid") if n.tick in (0, BAR)] == [4, 9]
 
 
+@pytest.mark.parametrize("tracks", [1, 2])
+def test_roots_from_notes_too_short_for_the_drums_ppq_read_the_same_doubled_on_a_second_track(tmp_path, capsys, tracks):
+    """Bar 2's eighths are 30 ticks at 1920 PPQ and round to no length at the drums' 24 ticks a quarter note."""
+    eighths = tuple(Note(4 * 1920 + 960 * k, 30, 1, 33, 90) for k in range(8))
+    parts = [Part(1920, (Note(0, 4 * 1920, 1, 28, 90), *eighths), (METER,))] + [Part(1920, eighths)] * (tracks - 1)
+    line = tmp_path / "line.mid"
+    line.write_bytes(write(Song(1920, 1, parts)))
+    rc, text, _err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid", ppq=24), "--drum-map", "gm",
+                         "--roots-from", line, "--approach", 0, "--seed", 1, "-o", tmp_path / "out.mid")
+    assert rc == 0 and "chords from line.mid: | E5 | A5 |" in text.splitlines()
+
+
 def test_the_register_and_mutes_with_the_ezbass_map(tmp_path, capsys):
     out = tmp_path / "bass.mid"
     rc, text, _err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid"), "--drum-map", "gm", "--chords", "Am",
@@ -77,36 +70,9 @@ def test_the_register_and_mutes_with_the_ezbass_map(tmp_path, capsys):
     assert "4 snare mute(s)" in text.splitlines()[0]
 
 
-@pytest.mark.parametrize(("extra", "message"), [
-    (("--chords", "Am", "--mute"), "--mute needs --map ezbass"),
-    (("--chords", "Am", "--low", "E2", "--high", "G2"), "at least an octave"),
-    (("--chords", "Am", "--approach", "150"), "--approach 150: 0 to 100"),
-    ((), "--chords or --roots-from"),
-    (("--chords", "Am", "--roots-from", "x.mid"), "--chords or --roots-from, not both"),
-    (("--chords", ""), "a chart with no chords"),
-    (("--chords", "", "--roots-from", "x.mid"), "--chords or --roots-from, not both"),
-    (("--chords", "Am", "--map", "gm"), "gm is a drum map"),
-    (("--chords", "Am", "--map", "ezbass", "--low", "E0", "--high", "E1"), "ezbass's keyswitches"),
-    (("--chords", "Am", "--map", "ezbass", "--mute", "--on", "kick,snare"), "with --on kick,snare there is none"),
-    (("--chords", "| Am | F |", "--push", "--approach", "50"), "approach notes are not written"),
-    (("--chords", "| Am - | F |", "--approach", "50"), "approach notes are not written"),
-    (("--chords", "| Am | F - |", "--approach", "50"), "approach notes are not written"),
-    (("--chords", "| Am | F |", "--root-only", "--approach", "50"), "approach notes are not written"),
-])
-def test_refusals(tmp_path, capsys, extra, message):
-    rc, _text, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid"), "--drum-map", "gm", *extra,
-                         "-o", tmp_path / "x2.mid")
-    assert rc == 1 and message in err and not (tmp_path / "x2.mid").exists()
-
-
 @pytest.mark.parametrize(("text", "number"), [("E1", 28), ("C4", 60), ("Bb0", 22), ("c#2", 37), ("40", 40)])
 def test_note_numbers(text, number):
     assert note_number(text) == number
-
-
-def test_a_note_number_out_of_range_is_refused():
-    with pytest.raises(ValueError, match="0-127"):
-        note_number("C10")
 
 
 def test_the_note_count_leaves_the_mutes_out(tmp_path, capsys):
@@ -159,6 +125,13 @@ def test_it_never_writes_over_the_library(tmp_path, capsys, bass_library):
     assert rc == 1 and "would overwrite the input" in err and bass_library.read_bytes() == before
 
 
+def test_a_line_from_the_library_takes_a_drum_file_under_8_ticks_a_quarter_note(tmp_path, capsys, bass_library):
+    capsys.readouterr()
+    rc, _text, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid", ppq=4), "--drum-map", "gm", "--chords",
+                         "| Am | F |", "--library", bass_library, "--seed", 1, "-o", tmp_path / "x.mid")
+    assert (rc, err) == (0, "") and bass_notes(tmp_path / "x.mid")
+
+
 def test_a_library_register_starts_above_its_keyswitches(tmp_path, capsys, bass_library):
     rc, _text, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid"), "--drum-map", "gm", "--chords", "Am",
                          "--library", bass_library, "--low", "A-1", "--high", "A0", "-o", tmp_path / "x.mid")
@@ -205,23 +178,6 @@ def test_a_rest_in_the_chart_keeps_the_bass_out(tmp_path, capsys):
     assert all(n.tick + n.length <= (n.tick // BAR) * BAR + 1920 for n in bass_notes(out))
 
 
-@pytest.mark.parametrize("chords", ["| - |", "N.C.", "| - N.C. | - |", "| - | - | Am |"])
-def test_a_chart_with_no_chord_over_the_drums_is_refused_by_name(tmp_path, capsys, chords):
-    out = tmp_path / "bass.mid"
-    rc, text, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid"), "--drum-map", "gm",
-                        "--chords", chords, "-o", out)
-    assert (rc, text) == (1, "") and not out.exists()
-    assert err == "groovebin: the chart holds only rests over the 2 bar(s) of drums: a bassline needs a chord\n"
-
-
-def test_a_roots_file_with_no_note_over_the_drums_is_not_called_a_chart_of_rests(tmp_path, capsys):
-    late = tmp_path / "late.mid"
-    late.write_bytes(write(Song(960, 0, (Part(960, (Note(4 * BAR, 480, 1, 33, 100),), (TEMPO, METER)),))))
-    rc, text, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid"), "--drum-map", "gm",
-                        "--roots-from", late, "-o", tmp_path / "bass.mid")
-    assert (rc, text, err) == (1, "", "groovebin: a bassline needs chords: no chords given\n")
-
-
 def test_a_rest_is_for_the_rules_alone(tmp_path, capsys, bass_library):
     rc, _text, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid"), "--drum-map", "gm", "--chords", "| Am - |",
                          "--library", bass_library, "-o", tmp_path / "x.mid")
@@ -237,3 +193,37 @@ def test_a_push_or_a_rest_writes_no_approach_notes_unasked(tmp_path, capsys):
             rc, text, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid"), "--drum-map", "gm", *extra,
                                 "--seed", seed, "--force", "-o", tmp_path / "a.mid")
             assert (rc, err) == (0, "") and " 0 approach note(s)" in text.splitlines()[0]
+
+
+def test_the_mute_help_says_which_snares_get_a_keyswitch():
+    sub = next(a for a in build_parser()._actions if isinstance(a, argparse._SubParsersAction))
+    (mute,) = [a for a in sub.choices["bass"]._actions if "--mute" in a.option_strings]
+    assert mute.help == "the map's loud-mute keyswitch on each snare inside the chords with no note of the line, " \
+                        "keyswitches aside, starting within a 32nd note of it"
+
+
+@pytest.mark.parametrize(("ppq", "warned"), [(9, True), (8, False)])
+def test_a_time_signature_the_drum_files_ticks_cannot_hold_is_counted(tmp_path, capsys, ppq, warned):
+    """3/16 is 6.75 ticks a bar at 9 ticks a quarter note, and 6 at 8."""
+    three_sixteen = Event(0, bytes([0xFF, 0x58, 4, 3, 4, 24, 8]))
+    rc, out, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid", ppq=ppq, meter=three_sixteen),
+                       "--drum-map", "gm", "--chords", "Am", "--seed", 1, "-o", tmp_path / "x.mid")
+    assert (rc, "1 time signature(s) were skipped" in out) == (0, warned), out + err
+
+
+@pytest.mark.parametrize("given", ["--chords", "--roots-from", "--library"])
+@pytest.mark.parametrize("skipped", [True, False])
+def test_on_each_path_the_drum_files_skipped_time_signatures_are_counted_and_a_roots_files_are_not(
+        tmp_path, capsys, bass_library, given, skipped):
+    """The drum file skips one time signature or none; the roots file two, a count the drum file's cannot be."""
+    capsys.readouterr()
+    zero_numerator = Event(0, b"\xff\x58\x04\x00\x02\x18\x08")
+    line = tmp_path / "line.mid"
+    line.write_bytes(write(Song(960, 0, (Part(960, (Note(0, 960, 1, 45, 90), Note(1920, 960, 1, 41, 90)),
+                                              (METER, zero_numerator, zero_numerator)),))))
+    source = {"--chords": ("--chords", "| Am | F |"), "--roots-from": ("--roots-from", line),
+              "--library": ("--chords", "| Am | F |", "--library", bass_library)}[given]
+    rc, out, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid", meter=zero_numerator if skipped else METER),
+                       "--drum-map", "gm", *source, "--seed", 1, "-o", tmp_path / "x.mid")
+    said = [text.split(" — ")[0] for text in out.splitlines() if "were skipped" in text]
+    assert (rc, err, said) == (0, "", ["1 time signature(s) were skipped"] * skipped)

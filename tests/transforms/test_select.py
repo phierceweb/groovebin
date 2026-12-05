@@ -5,8 +5,7 @@ import pytest
 from groovebin.events import Event, Note
 from groovebin.song import Part
 from groovebin.timing import MeterMap
-from groovebin.transforms import (Operation, Range, apply, apply_all, humanize, parse_operation, position_ticks,
-                                  select)
+from groovebin.transforms import Operation, Range, apply, apply_all, humanize, parse_operation, position_ticks, select
 
 
 def note(at, pitch=60, velocity=80, length=240, channel=1):

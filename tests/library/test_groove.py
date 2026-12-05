@@ -127,7 +127,8 @@ def test_swing_reads_humanised_downbeats():
     assert swing(notes, FOUR, "gm") == 0.667
 
 
-def test_swing_needs_four_samples():
+def test_swing_reads_four_beats_and_no_fewer():
+    assert swing(per_beat(0, 576, beats=4), FOUR, "gm") == 0.6
     assert swing(per_beat(0, 640, beats=3), FOUR, "gm") is None
 
 

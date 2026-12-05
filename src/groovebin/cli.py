@@ -52,7 +52,7 @@ def refuse_mixed_channels(song: Song, indices: list[int], name: str, *, tracks_n
 
 def cmd_remap(args: argparse.Namespace) -> int:
     refuse_overwrite(args.out, args.input, force=args.force)
-    song, name = read_song(args.input), Path(args.input).name
+    song, name = read_song(args.input), _views.given(Path(args.input).name)
     indices = track_indices(song, args.track, name)
     channels = set(args.channel) if args.channel else None
     if channels is None:
@@ -76,12 +76,12 @@ def cmd_remap(args: argparse.Namespace) -> int:
                                     nested=nested, ambiguous=ambiguous, orphans=orphans, rule=args.unmapped,
                                     folded=folds(landed)):
         print(line)
-    print(f"out : {args.out}")
+    print(f"out : {_views.given(args.out)}")
     return 0
 
 
 def cmd_notes(args: argparse.Namespace) -> int:
-    song, name = read_song(args.input), Path(args.input).name
+    song, name = read_song(args.input), _views.given(Path(args.input).name)
     indices = track_indices(song, args.track, name)
     try:
         lines = _views.listing(name, song, indices, args.map)
@@ -107,11 +107,11 @@ def cmd_feel(args: argparse.Namespace) -> int:
     for flag, share in (("--timing", args.timing), ("--velocity", args.velocity)):
         if not 0 <= share <= 100:
             raise InvalidInputError(f"{flag} {share:g}: 0 to 100")
-    song, name = read_song(args.file), Path(args.file).name
+    song, name = read_song(args.file), _views.given(Path(args.file).name)
     indices = track_indices(song, args.track, name)
     if source_file:
         tpl = named(args.source, lambda data: file_template(data, args.map, grid=args.grid))
-        label = Path(args.source).name
+        label = _views.given(args.source)
     else:
         row = get(args.db or default_db(), args.source)
         tpl, label = pattern_template(row, grid=args.grid), f"pattern {row['id']}"
@@ -127,7 +127,11 @@ def cmd_feel(args: argparse.Namespace) -> int:
         print(_views.ambiguous_warning(ambiguous))
     if nested := sum(len(nested_overlaps(tracks[i])) for i in indices):
         print(_views.nested_warning(nested))
-    print(f"out : {args.out}")
+    if skipped := skipped_meters(song):
+        print(_views.meter_warning(skipped))
+    if source_file and (skipped := skipped_meters(read_song(args.source))):
+        print(_views.meter_warning(skipped, label))
+    print(f"out : {_views.given(args.out)}")
     return 0
 
 
@@ -155,11 +159,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except PartWording as e:
         log.debug("error", error=str(e), exc_info=True)
-        print(f"groovebin: {_views.spoken(str(e))}", file=sys.stderr)
+        print(f"groovebin: {_views.one_line(_views.spoken(str(e)))}", file=sys.stderr)
         return 1
     except (FlowException, OSError, ValueError, KeyError, ArithmeticError, sqlite3.Error) as e:
         log.debug("error", error=str(e), exc_info=True)
-        print(f"groovebin: {e}", file=sys.stderr)
+        print(f"groovebin: {_views.one_line(str(e))}", file=sys.stderr)
         return 1
     log.debug("done", rc=rc)
     return rc

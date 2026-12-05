@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from groovebin.cli import main
 from groovebin.events import Event, Note
 from groovebin.midi import write
@@ -61,3 +63,30 @@ def test_drums_need_their_map(tmp_path, capsys):
 def test_a_track_of_only_keyswitches_is_refused(tmp_path, capsys):
     rc, _out, err = run(capsys, "analyze", song(tmp_path / "k.mid", [(0, 16), (960, 17)]), "--map", "ezbass")
     assert rc == 1 and "no notes to analyze" in err
+
+
+ZERO_NUMERATOR = Event(0, b"\xff\x58\x04\x00\x02\x18\x08")
+
+
+@pytest.mark.parametrize("events", [(METER, ZERO_NUMERATOR), (METER,)])
+def test_a_skipped_time_signature_is_counted_without_json_and_left_out_of_it(tmp_path, capsys, events):
+    f = tmp_path / "b.mid"
+    f.write_bytes(write(Song(960, 0, (Part(960, tuple(Note(t, 480, 1, p, 90) for t, p in BASS), events),))))
+    rc, out, _ = run(capsys, "analyze", f)
+    assert (rc, "1 time signature(s) were skipped" in out) == (0, len(events) == 2), out
+    rc, out, _ = run(capsys, "analyze", f, "--json")
+    assert rc == 0 and json.loads(out), out
+
+
+@pytest.mark.parametrize("skipped", [True, False])
+def test_with_drums_the_basslines_skipped_time_signatures_are_counted_and_the_drum_files_are_not(tmp_path, capsys,
+                                                                                                skipped):
+    """The bassline skips one time signature or none; the drum file two, a count the bassline's cannot be."""
+    b, d = tmp_path / "b.mid", tmp_path / "d.mid"
+    b.write_bytes(write(Song(960, 0, (Part(960, tuple(Note(t, 480, 1, p, 90) for t, p in BASS),
+                                           (METER, ZERO_NUMERATOR) if skipped else (METER,)),))))
+    d.write_bytes(write(Song(960, 0, (Part(960, tuple(Note(t, 120, 10, p, 90) for t, p in DRUMS),
+                                           (METER, ZERO_NUMERATOR, ZERO_NUMERATOR)),))))
+    rc, out, err = run(capsys, "analyze", b, "--drums", d, "--drum-map", "gm")
+    said = [line.split(" — ")[0] for line in out.splitlines() if "were skipped" in line]
+    assert (rc, err, said) == (0, "", ["1 time signature(s) were skipped"] * skipped)

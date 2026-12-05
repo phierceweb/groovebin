@@ -30,10 +30,11 @@ def cmd_index(args: argparse.Namespace) -> int:
     if (args.folder is None) == (args.csv is None):
         raise InvalidInputError("index one source: a folder or --csv")
     db = args.db or default_db()
-    print(f"indexing the MIDI index {args.csv.name}" if args.csv else f"indexing the .mid files under {args.folder}")
+    print(f"indexing the MIDI index {_views.given(args.csv.name)}" if args.csv
+          else f"indexing the .mid files under {_views.given(args.folder)}")
     counts = build(db, csv_path=args.csv, folder=args.folder, map_name=args.map)
     print(_views_library.indexed(counts))
-    print(f"\nout : {db}")
+    print(f"\nout : {_views.given(db)}")
     return 0
 
 
@@ -67,6 +68,8 @@ def cmd_search(args: argparse.Namespace) -> int:
         print(json.dumps(rows, indent=1))
     else:
         print("\n".join(_views_library.found(rows, args.limit, distinct=distinct)))
+        if like_file and (skipped := skipped_meters(read_song(like))):
+            print(_views.meter_warning(skipped, _views.given(like)))
     return 0
 
 
@@ -98,12 +101,12 @@ def cmd_generate(args: argparse.Namespace) -> int:
                 crash=args.crash, level=args.level, pick=pick)
     atomic_write_bytes(args.out, write(phrase_song(ph)))
     print("\n".join(_views_library.picked(pool, ph, typed=pick is not None)))
-    print(f"out : {args.out}")
+    print(f"out : {_views.given(args.out)}")
     return 0
 
 
 def cmd_anchors(args: argparse.Namespace) -> int:
-    song, name = read_song(args.input), Path(args.input).name
+    song, name = read_song(args.input), _views.given(Path(args.input).name)
     notes = [n for i in track_indices(song, args.track, name) for n in song.tracks[i].notes]
     if not notes:
         raise InvalidInputError(f"{name} has no notes on the tracks read")

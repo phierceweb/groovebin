@@ -19,8 +19,10 @@ class OpsStep:
 
 @dataclass(frozen=True)
 class PresetStep:
+    """One --preset flag, its value parsed; its text as given names it in a refusal."""
     name: str
     value: PresetValue
+    text: str
 
 
 Step = OpsStep | PresetStep
@@ -47,11 +49,11 @@ def parse_steps(given: list[tuple[str, str]], ppq: int) -> list[Step]:
                 raise InvalidInputError(f"--preset {name.strip()!r}: no such preset; --presets lists them")
             preset = BY_NAME[name.strip()]
             try:
-                out.append(PresetStep(preset.name, parse_value(preset, value if sep else None, ppq=ppq)))
+                out.append(PresetStep(preset.name, parse_value(preset, value if sep else None, ppq=ppq), text))
             except ValueError as e:
                 if preset.name != "follow" or not sep:
                     raise
-                raise InvalidInputError(f"follow: {e}") from e
+                raise InvalidInputError(f"{text!r}: {e}") from e
     return out
 
 

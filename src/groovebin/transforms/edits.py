@@ -7,7 +7,7 @@ already before the start may move anywhere.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from typing import cast
 
@@ -36,7 +36,7 @@ def rounded(value: float) -> int:
     return math.floor(value + 0.5)
 
 
-def retimed[T: Note | Event](items: list[T], when: Callable[[int], int]) -> list[T]:
+def retimed[T: Note | Event](items: Sequence[T], when: Callable[[int], int]) -> list[T]:
     """Each item at ``when(tick)``; one moved from the part's start or later to before it is refused."""
     ticks = [when(i.tick) for i in items]
     early = [new for i, new in zip(items, ticks, strict=True) if new < 0 <= i.tick]

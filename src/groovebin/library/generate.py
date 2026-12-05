@@ -198,9 +198,12 @@ def levelled(bars: list[list[Note]], maps: list[str]) -> tuple[list[list[Note]],
 
 
 def crashed(picks: list[Pick], bars: list[list[Note]], maps: list[str]) -> tuple[list[list[Note]], tuple[int, ...]]:
-    """A crash — the bar's map's ``cymbal 1`` — on the downbeat of each bar after a fill, at the velocity of the
-    loudest note there and on its channel (the bar's, else the fill's), and the bars (0-based) that took one. It
-    takes a hat or ride stroke's place; a bar with a cymbal on its downbeat already is left alone."""
+    """A crash — the bar's map's ``cymbal 1`` — on the downbeat of each bar after a fill, in place of the hands (the
+    hi-hat but not its pedal, and the ride) on that downbeat, and the bars (0-based) that took one. The downbeat is the
+    bar's first 32nd note: a note that starts in it is on the downbeat. The crash is as loud as the loudest note on the
+    downbeat, else the loudest note in the fill bar, a crash it took itself included, else velocity 100, on the
+    channel of a note of the bar, else of the fill bar, else 10. A bar with a ``cymbal`` note (a term starting
+    ``cymbal``, which the ride's is not) on its downbeat already is left alone."""
     bars, added = list(bars), []
     for k in range(1, len(picks)):
         kit = drum_map(maps[k])

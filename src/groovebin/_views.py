@@ -10,6 +10,18 @@ from .maps import stroke
 from .song import Song, key_map, meter_map, tempo_map
 
 
+def given(text: object) -> str:
+    """``text`` as ``str`` writes it (a path as ``pathlib`` writes it), or in quotes as ``repr`` writes that when a
+    character in it does not print, so a line that shows it stays one line."""
+    shown = str(text)
+    return shown if shown.isprintable() else repr(shown)
+
+
+def one_line(message: str) -> str:
+    """``message`` with each character ``str.splitlines`` breaks a line at written as ``repr`` escapes it."""
+    return "".join(repr(c)[1:-1] if len(f"-{c}-".splitlines()) > 1 else c for c in message)
+
+
 def joined(items: Iterable[object]) -> str:
     words = [str(i) for i in items]
     return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
@@ -31,12 +43,12 @@ def orphan_warning(count: int) -> str:
     return f"{count} note-off(s) with no note before them were dropped"
 
 
-def meter_warning(count: int) -> str:
+def meter_warning(count: int, name: str | None = None) -> str:
     """The line a command that shows bar positions prints when the file holds a time signature the
-    meter map cannot use."""
-    return (f"{count} time signature(s) were skipped — too few bytes to read, a zero numerator, a "
-            "denominator past 64, or a bar this PPQ cannot hold in whole ticks: bars are counted in "
-            "the meters that remain")
+    meter map cannot use; a second file's line leads with its ``name``."""
+    return (f"{name}: " if name else "") + (
+        f"{count} time signature(s) were skipped — too few bytes to read, a zero numerator, a denominator past 64, "
+        "or a bar this PPQ cannot hold in whole ticks: bars are counted in the meters that remain")
 
 
 def clock(ms: int) -> str:

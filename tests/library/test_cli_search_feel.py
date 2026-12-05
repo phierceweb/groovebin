@@ -1,11 +1,14 @@
 """`groovebin search` by feel and by rhythm, and the feel line `show` prints."""
 
 import json
+from dataclasses import replace
 
 import pytest
 from smf_bytes import pattern_file
 
 from groovebin.cli import main
+from groovebin.events import Event
+from groovebin.midi import read, write
 
 KICK, SNARE, HAT = 36, 38, 42
 BAR = 3840
@@ -68,6 +71,39 @@ def test_like_a_file_needs_its_map(capsys, db, tmp_path):
     assert [(r["file"], r["distance"]) for r in found][:2] == [("push.mid", 0.0), ("backbeat.mid", 1.0)]
     rc, _out, err = run(capsys, "search", "--like", query, "--db", db)
     assert rc == 1 and "--like-map" in err
+
+
+@pytest.mark.parametrize("skipped", [0, 2])
+@pytest.mark.parametrize("as_json", [False, True])
+def test_a_like_files_skipped_time_signatures_are_counted_after_the_rows_on_a_line_naming_it_without_json(
+        capsys, db, tmp_path, skipped, as_json):
+    song, query = read(PUSH), tmp_path / "query.mid"
+    zero_numerator = Event(0, b"\xff\x58\x04\x00\x02\x18\x08")
+    query.write_bytes(write(replace(song, tracks=(replace(song.tracks[0], events=song.tracks[0].events
+                                                          + (zero_numerator,) * skipped), *song.tracks[1:]))))
+    rc, out, err = run(capsys, "search", "--like", query, "--like-map", "gm", "--db", db, *["--json"] * as_json)
+    assert (rc, err) == (0, "")
+    if as_json:
+        assert [r["file"] for r in json.loads(out)] == ["push.mid", "backbeat.mid", "shuffle.mid"]
+    else:
+        lines = out.splitlines()
+        assert listed("\n".join(lines[:4])) == ["push", "backbeat", "shuffle"]
+        assert [line.split(" — ")[0] for line in lines[4:]] == [
+            f"{query}: {skipped} time signature(s) were skipped"] * bool(skipped)
+
+
+def test_a_like_file_named_like_a_listed_row_is_named_by_its_path_as_given(capsys, db, tmp_path, monkeypatch):
+    """The rows list push.mid, so a bare name would read as that row's count; `./` stays as typed."""
+    song = read(PUSH)
+    zero_numerator = Event(0, b"\xff\x58\x04\x00\x02\x18\x08")
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "push.mid").write_bytes(write(replace(song, tracks=(replace(
+        song.tracks[0], events=song.tracks[0].events + (zero_numerator,) * 2), *song.tracks[1:]))))
+    rc, out, err = run(capsys, "search", "--like", "./other/push.mid", "--like-map", "gm", "--db", db)
+    lines = out.splitlines()
+    assert (rc, err, listed("\n".join(lines[:4]))) == (0, "", ["push", "backbeat", "shuffle"])
+    assert [line.split(" — ")[0] for line in lines[4:]] == ["./other/push.mid: 2 time signature(s) were skipped"]
 
 
 def test_like_map_is_only_for_a_file(capsys, db):
