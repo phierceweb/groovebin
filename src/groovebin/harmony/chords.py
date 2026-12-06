@@ -52,6 +52,24 @@ def pitch_name(pitch: int) -> str:
     return NOTE_NAMES[pitch % 12]
 
 
+def refuse_narrow(register: tuple[int, int]) -> None:
+    """Refuse a register that does not hold every pitch class: one of fewer than 12 notes, its ends included, or upside
+    down."""
+    if register[1] - register[0] < 11:
+        raise ValueError(f"a register of {register[0]}-{register[1]}: a register holds 12 notes or more")
+
+
+def into_register(pitch: int, register: tuple[int, int]) -> int:
+    """``pitch`` moved up by octaves until it is not below ``register``, then down until it is not above it. A register
+    of fewer than 12 notes, or upside down, is refused (`refuse_narrow`)."""
+    refuse_narrow(register)
+    while pitch < register[0]:
+        pitch += 12
+    while pitch > register[1]:
+        pitch -= 12
+    return pitch
+
+
 @dataclass(frozen=True, slots=True)
 class Chord:
     root: int

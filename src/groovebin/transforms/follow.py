@@ -10,15 +10,11 @@ from dataclasses import dataclass, replace
 from typing import cast
 
 from ..events import Event, Note
-from ..harmony import Chord, Span, chart_spans, revoice
+from ..harmony import Chord, Span, chart_spans, into_register, refuse_narrow, revoice
 from ..song import Part
 from ..timing import MeterMap
 from .edits import POLYTOUCH, Mask, masked
-from .theory import Hold
-
-
-def _never(pitch: int) -> bool:
-    return False
+from .theory import Hold, no_hold
 
 
 def chord_at(spans: Sequence[Span], tick: int) -> Chord | None:
@@ -48,14 +44,14 @@ class Followed:
 
 
 def follow(part: Part, mask: Mask | None, source: Sequence[Span], target: Sequence[Span], *,
-           hold: Hold = _never, register: tuple[int, int] | None = None, bass: bool = True) -> Followed:
+           hold: Hold = no_hold, register: tuple[int, int] | None = None, bass: bool = True) -> Followed:
     """Each selected note moved from the chord ``source`` has at its start to the one ``target`` has there. A note a
     32nd note or less before a change on either chart counts as on it. With no mask, a polyphonic aftertouch key
     moves with the note it touches. A held pitch, and a note either chart leaves uncovered, stay; nothing is added,
     dropped or shortened. A note the move takes out of ``register`` goes an octave the other way, back inside it.
     Without ``bass`` the part is not the bass: a slash chord reads as its chord, its bass note left to the bass."""
-    if register is not None and register[1] - register[0] < 11:
-        raise ValueError(f"a register of {register[0]}-{register[1]} is narrower than an octave")
+    if register is not None:
+        refuse_narrow(register)
     changes = sorted({s.start for s in (*source, *target)})
     starts = [s.start for s in target]
 
@@ -74,10 +70,7 @@ def follow(part: Part, mask: Mask | None, source: Sequence[Span], target: Sequen
 
     def placed(pitch: int, was: int, what: str) -> int:
         if register is not None and register[0] <= was <= register[1]:
-            while pitch < register[0]:
-                pitch += 12
-            while pitch > register[1]:
-                pitch -= 12
+            pitch = into_register(pitch, register)
         if not 0 <= pitch <= 127:
             raise ValueError(f"{what} {was} would move to {pitch}, outside 0-127")
         return pitch

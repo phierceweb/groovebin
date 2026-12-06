@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 EXPORT_NAME = re.compile(r"^(?P<group>.*)_V_(?P<variant>.*)_C_(?P<category>.*?)(?P<fill>_F_)?$")
-ROLES = (("pre-chorus", r"pre[\s_-]?chorus"), ("intro", r"intro"), ("verse", r"verse"), ("chorus", r"chorus"),
-         ("bridge", r"bridge"), ("outro", r"outro|ending"))
+ROLE_PATTERNS = (("pre-chorus", r"pre[\s_-]?chorus"), ("intro", r"intro"), ("verse", r"verse"), ("chorus", r"chorus"),
+                 ("bridge", r"bridge"), ("outro", r"outro|ending"))
 # a word edge is any non-letter: "_" and digits join words in file names
-ROLE_WORDS = [(role, re.compile(rf"(?<![a-z])(?:{pattern})(?![a-z])", re.I)) for role, pattern in ROLES]
+ROLE_WORDS = [(role, re.compile(rf"(?<![a-z])(?:{pattern})(?![a-z])", re.I)) for role, pattern in ROLE_PATTERNS]
 FILL_WORD = re.compile(r"(?<![a-z])fills?(?![a-z])", re.I)
 TEMPO_HINT = re.compile(r"(\d+(?:\.\d+)?)\s*bpm(?![a-z])", re.I)
 # No leading zero, and no third number joined on either side: a date (2024-08-16) is not a

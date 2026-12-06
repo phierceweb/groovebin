@@ -5,6 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 CHANGELOG_0_11_0 = ("CHANGELOG.md", "## [0.11.0]", r"\n## \[")
+CHANGELOG_0_12_0 = ("CHANGELOG.md", "## [0.12.0]", r"\n## \[")
 BLOCKS = r"\n\s*\n|\n(?=- )|\n(?=\| )"   # where a paragraph, a list item or a table row ends
 FENCE = re.compile(r"( {0,3})(`{3,}|~{3,})(.*)")
 LISTED = re.compile(r" {0,3}(?:[-+*]|\d{1,9}[.)])[ \t]+(`{3,}|~{3,})(.*)")

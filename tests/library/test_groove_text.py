@@ -1,5 +1,7 @@
 """Rhythms typed as lanes of x and . per voice, read into bars and written back."""
 
+import re
+
 import pytest
 
 from groovebin.library.groove import Bar
@@ -45,3 +47,14 @@ def test_a_lane_is_one_voices_steps_of_one_bar():
 def test_a_bar_with_no_steps_has_no_lanes_to_type():
     with pytest.raises(ValueError, match="bar 2 holds no whole number of sixteenths"):
         rhythm_text([Bar(4, 1, 0, 0), Bar(0, 0, 0, 0)])
+
+
+@pytest.mark.parametrize(("text", "shown"), [
+    ("kick=|x\x1b", "'kick=|x\\x1b': a bar needs at least one step"),
+    ("kick=x\x1b.", "'kick=x\\x1b.': a lane holds only x and . steps"),
+    ("kick\x1bx...", "'kick\\x1bx...': write each lane as voice=lane"),
+    ("k\x1b=x...", "'k\\x1b': a lane is kick, snare or hands"),
+])
+def test_a_refusal_quotes_a_lane_word_or_voice_holding_a_character_that_does_not_print(text, shown):
+    with pytest.raises(ValueError, match=f"^{re.escape(shown)}"):
+        parse_rhythm(text)

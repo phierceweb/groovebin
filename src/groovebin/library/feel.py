@@ -20,7 +20,7 @@ from .groove import VOICES, subdivision, voices
 from .blobs import unpack_notes
 from .index import PPQ
 
-GRIDS = (8, 16)
+TEMPLATE_GRIDS = (8, 16)
 ANY = "*"
 OTHER = "other"
 REACH = 1 / 3
@@ -80,7 +80,7 @@ def template(notes: Iterable[Note], meters: MeterMap, bars: int, map_name: str |
     does not cancel a shuffle's off-beat — and the mean velocity over that voice's mean, and the same over every
     note together under `ANY`. A note halfway between lines is left out, and so is one whose voice (with no map, its
     pitch) strikes nearer the same line in its bar; of two as near, the later counts."""
-    if grid not in GRIDS:
+    if grid not in TEMPLATE_GRIDS:
         raise ValueError(f"a grid of {grid}: a template takes a grid of 8 or 16")
     table = voices(map_name) if map_name else None
     spacing = meters.ppq * 4 / grid

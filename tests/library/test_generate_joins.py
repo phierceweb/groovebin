@@ -203,7 +203,8 @@ CRASH_DOCSTRING = (
     "hi-hat but not its pedal, and the ride) on that downbeat, and the bars (0-based) that took one.",
     "The downbeat is the bar's first 32nd note: a note that starts in it is on the downbeat.",
     "The crash is as loud as the loudest note on the downbeat, else the loudest note in the fill bar, a crash it "
-    "took itself included, else velocity 100, on the channel of a note of the bar, else of the fill bar, else 10.",
+    "took itself included, else velocity 100, on the channel of the bar's first note on the downbeat, in the order "
+    "the bar holds them, else of the bar's first note, else of the fill bar's first, else 10.",
     "A bar with a ``cymbal`` note (a term starting ``cymbal``, which the ride's is not) on its downbeat already is left "
     "alone.")
 GM = drum_map("gm")
@@ -240,7 +241,9 @@ def test_the_crash_sentences_hold_over_generated_joins():
     first = SPAN // 4 // 8
     reached = dict.fromkeys(("crash on notes", "crash after a fill's notes", "crash at 100", "edge counted",
                              "past the edge left", "pedal kept", "ride replaced", "hat replaced", "cymbal left alone",
-                             "cymbal past the edge", "after a groove bar", "fill's own crash counted"), 0)
+                             "cymbal past the edge", "after a groove bar", "fill's own crash counted",
+                             "two channels on the downbeat", "the bar's first note off the downbeat on another channel",
+                             "two channels in the bar, none on the downbeat", "two channels in the fill, none after"), 0)
     for number in range(3000):
         picks, bars = joins(number)
         got, added = crashed(picks, bars, ["gm"] * len(bars))
@@ -255,7 +258,13 @@ def test_the_crash_sentences_hold_over_generated_joins():
             loud = [n.velocity for n in down] or [n.velocity for n in fill] or [100]
             (crash,) = [n for n in got[k] if n not in bars[k]]
             assert (crash.tick, crash.pitch, crash.velocity, k in added) == (0, GM.find("cymbal 1"), max(loud), True)
-            assert crash.channel in ({n.channel for n in bars[k]} or {n.channel for n in fill} or {10}), number
+            assert crash.channel == (down[0].channel if down else bars[k][0].channel if bars[k] else
+                                     fill[0].channel if fill else 10), number
+            reached["two channels on the downbeat"] += len({n.channel for n in down}) > 1
+            reached["the bar's first note off the downbeat on another channel"] += bool(
+                down and bars[k][0] not in down and bars[k][0].channel != down[0].channel)
+            reached["two channels in the bar, none on the downbeat"] += not down and len({n.channel for n in bars[k]}) > 1
+            reached["two channels in the fill, none after"] += not bars[k] and len({n.channel for n in fill}) > 1
             reached["fill's own crash counted"] += not down and fill != bars[k - 1]
             assert rows(n for n in got[k] if n is not crash) == rows(n for n in bars[k] if n not in down or not hands(n))
             reached["crash on notes" if down else "crash after a fill's notes" if fill else "crash at 100"] += 1

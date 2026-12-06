@@ -274,3 +274,22 @@ def test_a_length_quantize_gives_no_note_less_than_one_grid():
     p = part(*(note(k * 480, length=n) for k, n in enumerate((1, 10, 49, 50, 149, 150))))
     assert [n.length for n in apply(p, frozenset(range(6)), field="length", op="quantize", value=100).notes] == \
         [100, 100, 100, 100, 100, 200]
+
+
+@pytest.mark.parametrize("value", [(40, "x"), ("x", 40), (40, True), [40, 60, 80], [40], (), 64, None])
+@pytest.mark.parametrize("field", ["tick", "pitch", "velocity", "length", "channel"])
+def test_a_crescendo_whose_value_is_not_two_numbers_is_refused_as_such_on_every_field(field, value):
+    """Two values with one not a number (a bool is not one), and numbers that are not two (three, one, none, a bare
+    number). Velocity's band and channel's own refusal come after it, so the message tells which answered."""
+    for mask in (frozenset(), None):
+        with pytest.raises(ValueError) as caught:
+            apply_all(part(note(0)), mask, [Operation(field, "crescendo", value)])
+        assert str(caught.value) == f"crescendo takes a LO..HI pair, not {value!r}"
+
+
+def test_apply_with_no_seed_draws_as_seed_0_does_and_as_apply_all_does():
+    """A spread of 1, the least that draws; seeds 0 and 1 draw differently over these notes."""
+    moved = apply(EIGHT, None, field="velocity", op="random", value=1)
+    assert moved != apply(EIGHT, None, field="velocity", op="random", value=1, seed=1)
+    assert moved == apply(EIGHT, None, field="velocity", op="random", value=1, seed=0)
+    assert moved == apply_all(EIGHT, None, [Operation("velocity", "random", 1)])

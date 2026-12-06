@@ -1,4 +1,4 @@
-"""The pattern library's commands: index, search, show and generate."""
+"""The pattern library's commands: index, search, show, generate and anchors."""
 
 from __future__ import annotations
 
@@ -14,12 +14,13 @@ from pw_foundation.utils.io import atomic_write_bytes
 from . import _views, _views_library
 from ._files import is_file, named, read_song, refuse_overwrite, track_indices
 from ._parsers import default_db
+from ._given import given
 from .library.drum_picker import pick_drums
 from .library.generate import load_pool, parse_meter, phrase, phrase_song
 from .library.groove import VOICES, file_rhythm, landing_bar, rhythm
 from .library.groove_text import lane, parse_rhythm, rhythm_text
-from .library.index import build
-from .library.search import get, pattern_rhythm, query_bars, search, similar
+from .library.index import build, refuse_source
+from .library.search import failed, get, pattern_rhythm, query_bars, search, similar
 from .library.show import show
 from .maps import NAMES, stroke
 from .midi import write
@@ -30,11 +31,13 @@ def cmd_index(args: argparse.Namespace) -> int:
     if (args.folder is None) == (args.csv is None):
         raise InvalidInputError("index one source: a folder or --csv")
     db = args.db or default_db()
-    print(f"indexing the MIDI index {_views.given(args.csv.name)}" if args.csv
-          else f"indexing the .mid files under {_views.given(args.folder)}")
+    refuse_source(db, csv_path=args.csv, folder=args.folder, map_name=args.map)
+    print(f"indexing the MIDI index {given(args.csv.name)}" if args.csv
+          else f"indexing the .mid files under {given(args.folder)}")
     counts = build(db, csv_path=args.csv, folder=args.folder, map_name=args.map)
-    print(_views_library.indexed(counts))
-    print(f"\nout : {_views.given(db)}")
+    first = failed(db, limit=_views_library.FIRST_FAILED) if counts["failed"] else []
+    print(_views_library.indexed(counts, first, db=args.db))
+    print(f"\nout : {given(db)}")
     return 0
 
 
@@ -46,6 +49,9 @@ def cmd_search(args: argparse.Namespace) -> int:
                "density": args.density, "syncopation": args.syncopation, "swing8": args.swing8,
                "swing16": args.swing16, "lag": args.lag, "accent": args.accent, "quality": args.quality,
                "changes": args.changes}
+    if args.failed:
+        return _failed(args, db, [*filters.values(), args.like, args.like_map, args.rhythm])
+    limit = 50 if args.limit is None else args.limit
     like, like_file = args.like, args.like is not None and is_file(args.like)
     if like is not None and args.rhythm is not None:
         raise InvalidInputError("rank by one query: --like or --rhythm")
@@ -56,20 +62,28 @@ def cmd_search(args: argparse.Namespace) -> int:
         key, (query, voices) = None, parse_rhythm(args.rhythm)
     elif like is not None:
         if like_file and not args.like_map:
-            raise InvalidInputError(f"--like {like}: name the drum map its notes follow with --like-map")
+            raise InvalidInputError(f"--like {given(like)}: name the drum map its notes follow with --like-map")
         key, query = ((None, named(like, lambda data: file_rhythm(data, args.like_map))) if like_file
                       else pattern_rhythm(db, like))
     if like is None and args.rhythm is None:
-        rows, distinct = search(db, limit=args.limit or None, **filters), 0
+        rows, distinct = search(db, limit=limit or None, **filters), 0
     else:
-        rows = similar(db, query, exclude=key, voices=voices, limit=args.limit or None, **filters)
+        rows = similar(db, query, exclude=key, voices=voices, limit=limit or None, **filters)
         distinct = query_bars(query)[1]
     if args.json:
         print(json.dumps(rows, indent=1))
     else:
-        print("\n".join(_views_library.found(rows, args.limit, distinct=distinct)))
+        print("\n".join(_views_library.found(rows, limit, distinct=distinct)))
         if like_file and (skipped := skipped_meters(read_song(like))):
-            print(_views.meter_warning(skipped, _views.given(like)))
+            print(_views.meter_warning(skipped, given(like)))
+    return 0
+
+
+def _failed(args: argparse.Namespace, db: Path, given_filters: list) -> int:
+    if any(v is not None for v in given_filters):
+        raise InvalidInputError("--failed lists the patterns that did not parse: it takes no filter, --like or --rhythm")
+    rows = failed(db, limit=args.limit or None)
+    print(json.dumps(rows, indent=1) if args.json else "\n".join(_views_library.failed(rows, args.limit)))
     return 0
 
 
@@ -101,12 +115,12 @@ def cmd_generate(args: argparse.Namespace) -> int:
                 crash=args.crash, level=args.level, pick=pick)
     atomic_write_bytes(args.out, write(phrase_song(ph)))
     print("\n".join(_views_library.picked(pool, ph, typed=pick is not None)))
-    print(f"out : {_views.given(args.out)}")
+    print(f"out : {given(args.out)}")
     return 0
 
 
 def cmd_anchors(args: argparse.Namespace) -> int:
-    song, name = read_song(args.input), _views.given(Path(args.input).name)
+    song, name = read_song(args.input), given(Path(args.input).name)
     notes = [n for i in track_indices(song, args.track, name) for n in song.tracks[i].notes]
     if not notes:
         raise InvalidInputError(f"{name} has no notes on the tracks read")

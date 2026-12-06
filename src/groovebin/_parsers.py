@@ -165,7 +165,10 @@ def _library(sub) -> None:
     se.add_argument("--like-map", choices=NAMES, metavar="MAP", help="the drum map a --like file's notes follow")
     se.add_argument("--rhythm", metavar="LANES",
                     help='rank by rhythm against typed lanes, e.g. "kick=x.......x....... snare=....x.......x..."')
-    se.add_argument("--limit", type=_whole, default=50, metavar="N", help="at most N rows (default 50; 0 for all)")
+    se.add_argument("--failed", action="store_true",
+                    help="the patterns that did not parse, by file name, with why; no filter, --like or --rhythm")
+    se.add_argument("--limit", type=_whole, metavar="N",
+                    help="at most N rows (default 50, every one with --failed; 0 for all)")
     se.add_argument("--json", action="store_true", help="the rows as JSON")
     _db(se)
 

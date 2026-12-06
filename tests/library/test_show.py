@@ -5,7 +5,7 @@ from smf_bytes import TWO_BARS, csv_row, pattern_file, write_csv
 
 from groovebin.library.index import build
 from groovebin.library.search import get
-from groovebin.library.show import accents, show
+from groovebin.library.show import accents, not_parsed, show
 from groovebin.maps import stroke
 
 
@@ -49,7 +49,24 @@ def test_a_row_that_did_not_parse_says_so(tmp_path):
     assert show(r) == f"{r['id']}  a.mid: not parsed (the MThd header ends 10 bytes short)"
 
 
+def test_a_file_name_or_meter_holding_a_character_that_does_not_print_is_shown_in_quotes(tmp_path):
+    """The file name stands in for a title in a row with no labels, and names a row that did not parse; a CSV's meter
+    is its own text."""
+    r, broken = one_row(tmp_path / "a", TWO_BARS, "gm"), one_row(tmp_path / "b", "4D546864", "gm")
+    unlabelled = r | dict.fromkeys(("library", "category", "group_name", "variant")) | {"file": "a\x1b.mid"}
+    assert (show(unlabelled).splitlines()[0].split("  ")[1], show(broken | {"file": "a\x1b.mid"})) == (
+        "'a\\x1b.mid'", f"{broken['id']}  'a\\x1b.mid': not parsed (the MThd header ends 10 bytes short)")
+    assert [show(r | {"meter": meter}).splitlines()[0].split("  ")[2] for meter in ("4/4\x1b[31m", "7/8", None)] == [
+        "'4/4\\x1b[31m'", "7/8", "?"]
+
+
 def test_accents_print_each_voices_profile_in_percent():
     row = {"accents": json.dumps({"kick": {"16": [1.33, *[None] * 7, 0.67, *[None] * 7]}})}
     assert accents(row) == ["accent kick  " + " ".join(["133", *["  ."] * 7, " 67", *["  ."] * 7])]
     assert accents({"accents": None}) == []
+
+
+def test_a_row_that_did_not_parse_is_named_by_its_file_and_one_with_no_name_as_two_quotes():
+    assert [not_parsed({"file": name, "error": "MidiData is not hex"}) for name in ("a.mid", "a\tb.mid", "")] == [
+        "a.mid: not parsed (MidiData is not hex)", "'a\\tb.mid': not parsed (MidiData is not hex)",
+        "'': not parsed (MidiData is not hex)"]

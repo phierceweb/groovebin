@@ -1,12 +1,12 @@
 """A bassline by rules: a note on every kick, the chord's bass note on every change, chord tones between, voice-led
-octaves and legato lengths; snares, mutes, rests and refusals. Approach notes are in `test_bass_rules_approach.py`."""
+octaves and legato lengths; snares, mutes and rests. Approach notes are in `test_bass_rules_approach.py`, refusals in
+`test_bass_rules_refusals.py`."""
 
 import pytest
 from bass_fixture import BAR, PPQ, kicks, rested, spans
 
-from groovebin.harmony import Chord, Span, chart, chart_spans, parse_chord
+from groovebin.harmony import Chord, Span, parse_chord
 from groovebin.library.bass_rules import bass_line
-from groovebin.timing import MeterMap
 
 
 def test_a_note_on_every_kick_and_the_root_on_the_first():
@@ -52,15 +52,6 @@ def test_the_same_seed_gives_the_same_line():
     assert bass_line(*args, seed=9).notes == bass_line(*args, seed=9).notes
 
 
-def test_refusals():
-    with pytest.raises(ValueError, match="no chords"):
-        bass_line(kicks(0), [], [], PPQ, seed=1)
-    with pytest.raises(ValueError, match="a register"):
-        bass_line(kicks(0), [], spans("Am"), PPQ, seed=1, register=(40, 45))
-    with pytest.raises(ValueError, match="0 to 1"):
-        bass_line(kicks(0), [], spans("Am"), PPQ, seed=1, approach=2)
-
-
 def test_a_change_on_a_kick_takes_the_kicks_velocity():
     line = bass_line(kicks(0, velocity=111), [], spans("Am", bars=1), PPQ, seed=1, approach=0)
     assert line.notes[0].velocity == 111
@@ -82,11 +73,6 @@ def test_chords_out_of_order_give_the_line_they_give_in_order_and_are_judged_a_3
 def test_a_line_and_its_mutes_are_on_channel_1():
     line = bass_line(kicks(0, BAR), [960], spans("| Am | F |"), PPQ, seed=1, mute=15)
     assert line.mutes == 1 and {n.channel for n in line.notes} == {1}
-
-
-def test_a_seed_is_0_or_more():
-    with pytest.raises(ValueError, match="a seed is 0 or more"):
-        bass_line(kicks(0), [], spans("Am"), PPQ, seed=-1)
 
 
 def test_snare_hits_get_a_note_as_kicks_do():
@@ -225,70 +211,6 @@ def test_a_kick_keeps_the_note_over_a_snare_within_a_32nd():
         line = bass_line([(0, 100), kick], [snare[0]], spans("| Am | F |"), PPQ, seed=1, approach=0,
                          snare_hits=[snare])
         assert [(n.tick, n.velocity) for n in line.notes] == [(0, 100), note, (BAR, 85)]
-
-
-@pytest.mark.parametrize("ppq", [1, 3, 4, 7, 8])
-def test_a_ppq_below_8_is_refused(ppq):
-    """Below 8 ticks a quarter note a 32nd is no tick; at 8 the rules write a line."""
-    meters = MeterMap(ppq, ((0, 4, 4),))
-    chords = chart_spans(chart("| C | G |"), meters, 2)
-    if ppq < 8:
-        with pytest.raises(ValueError, match=rf"^a PPQ of {ppq}: the rules need 8 ticks a quarter note or more, a tick "
-                                             r"to a 32nd$"):
-            bass_line([(0, 100)], [], chords, ppq, seed=1)
-    else:
-        assert bass_line([(0, 100)], [], chords, ppq, seed=1).notes
-
-
-@pytest.mark.parametrize("approach", [None, 0.5])
-@pytest.mark.parametrize("order", [1, -1])
-def test_chords_that_overlap_are_refused_and_chords_that_touch_are_not(order, approach):
-    """Before any other refusal: an overlap is not a rest, so an approach rate is not refused for one."""
-    am, f = parse_chord("Am"), parse_chord("F")
-    with pytest.raises(ValueError, match=r"^chords at ticks 0 and 959 overlap: each ends by the next one's start$"):
-        bass_line(kicks(0), [], [Span(0, 960, am), Span(959, 1920, f)][::order], PPQ, seed=1, approach=approach)
-    assert bass_line(kicks(0), [], [Span(0, 960, am), Span(960, 1920, f)][::order], PPQ, seed=1, approach=approach).notes
-
-
-@pytest.mark.parametrize("approach", [None, 0.5])
-def test_a_chord_with_no_length_is_refused_by_name(approach):
-    am, f = parse_chord("Am"), parse_chord("F")
-    with pytest.raises(ValueError, match=r"^a chord at tick 1920 has no length: each ends after it starts$"):
-        bass_line(kicks(0, 1900), [], [Span(0, 960, am), Span(1920, 1920, f)], PPQ, seed=1, approach=approach)
-
-
-AM, F, C = parse_chord("Am"), parse_chord("F"), parse_chord("C")
-GOOD = [Span(0, 960, AM), Span(960, 1920, F), Span(1920, 3840, C)]
-DEFECTS = {
-    "no length, first": ([Span(0, 0, AM), *GOOD[1:]], "a chord at tick 0 has no length"),
-    "no length, in the middle": ([GOOD[0], Span(960, 960, F), GOOD[2]], "a chord at tick 960 has no length"),
-    "ending before it starts, last": ([*GOOD[:2], Span(1920, 1900, C)], "a chord at tick 1920 has no length"),
-    "overlapping, first two": ([Span(0, 1000, AM), *GOOD[1:]], "chords at ticks 0 and 960 overlap"),
-    "overlapping, last two": ([GOOD[0], Span(960, 2000, F), GOOD[2]], "chords at ticks 960 and 1920 overlap"),
-}
-OTHERS = {
-    "seed": ((), {"seed": -1}, "seed -1: a seed is 0 or more"),
-    "ppq": ((), {"ppq": 4}, "a PPQ of 4"),
-    "register": ((), {"register": (40, 45)}, "a register of 40-45"),
-    "approach rate": ((), {"approach": 2.0}, "an approach rate of 2: 0 to 1"),
-    "approach with a push": ((), {"approach": 0.5, "push": True}, "approach notes are not written"),
-    "mute with snare_hits": ((), {"mute": 26, "snare_hits": [(960, 100)]}, "mute and snare_hits do not go together"),
-    "chords a 32nd apart": ((Span(3840, 3900, AM), Span(3900, 4800, F)), {}, "chords at ticks 3840 and 3900"),
-}
-
-
-@pytest.mark.parametrize("other", OTHERS)
-@pytest.mark.parametrize("defect", DEFECTS)
-def test_a_chord_with_no_length_and_chords_that_overlap_are_refused_before_every_other_refusal(defect, other):
-    """Each other refusal is reached by the good chords with its input; with the defect too, the defect's comes first."""
-    chords, message = DEFECTS[defect]
-    extra, given, refusal = OTHERS[other]
-    given = {"seed": 1, "ppq": PPQ, **given}
-    ppq = given.pop("ppq")
-    with pytest.raises(ValueError, match=f"^{refusal}"):
-        bass_line(kicks(0), [], [*GOOD, *extra], ppq, **given)
-    with pytest.raises(ValueError, match=f"^{message}"):
-        bass_line(kicks(0), [], [*chords, *extra], ppq, **given)
 
 
 def test_a_keyswitch_runs_on_past_a_snare_that_gets_none():

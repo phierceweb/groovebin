@@ -127,6 +127,9 @@ def test_chunks_that_are_not_tracks_are_skipped():
     (smf(0, 96, track((4, b"\xf0\x03\x01\x90\xf7"), (0, EOT))), "track 1: SysEx data byte 0x90 at tick 4 is not below 0x80"),
     (smf(0, 96, track((3, b"\xf1\x00"), (0, EOT))), "track 1: status 0xF1 at tick 3 is not an event a file holds"),
     (smf(0, 96, track((0, b"\x90\x3c"))), "track 1 ends inside an event"),
+    (smf(1, 96, track((0, EOT)), track((16, b"\xff\x80\x00"), (0, EOT))),
+     "^track 2: meta type 0x80 at tick 16 is not below 0x80$"),
+    (smf(0, 96, track((5, b"\xff\xa0"))), "^track 1: meta type 0xA0 at tick 5 is not below 0x80$"),   # before its end
 ])
 def test_read_refuses_what_it_cannot_read_with_a_message(data, message):
     with pytest.raises(MidiFileError, match=message):

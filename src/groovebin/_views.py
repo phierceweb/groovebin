@@ -10,13 +10,6 @@ from .maps import stroke
 from .song import Song, key_map, meter_map, tempo_map
 
 
-def given(text: object) -> str:
-    """``text`` as ``str`` writes it (a path as ``pathlib`` writes it), or in quotes as ``repr`` writes that when a
-    character in it does not print, so a line that shows it stays one line."""
-    shown = str(text)
-    return shown if shown.isprintable() else repr(shown)
-
-
 def one_line(message: str) -> str:
     """``message`` with each character ``str.splitlines`` breaks a line at written as ``repr`` escapes it."""
     return "".join(repr(c)[1:-1] if len(f"-{c}-".splitlines()) > 1 else c for c in message)
@@ -153,7 +146,8 @@ def follow_lines(anticipated: int, ringing: int, doubled: int, folded: int, map_
 
 def transform_report(number: int, name: str | None, selected: int, total: int, steps: list[str]) -> str:
     label = f" {name!r}" if name else ""
-    return f"track {number}{label}: {selected} of {total} note(s) selected; {'; '.join(steps)}"
+    count = f"{selected} of {total} note(s) selected" if total else "no notes"
+    return f"track {number}{label}: {count}; {'; '.join(steps)}"
 
 
 # The library says "part"; the command line says "track".

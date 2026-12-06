@@ -2,7 +2,10 @@
 
 import json
 
-from library_fixture import INTRO, VERSE_1
+import pytest
+from doc_sentences import CHANGELOG_0_12_0, holds, section
+from library_fixture import INTRO, KICK, VERSE_1
+from smf_bytes import pattern_file
 
 from groovebin._parsers import default_db
 from groovebin.cli import main
@@ -76,3 +79,72 @@ def test_an_empty_cache_variable_reads_as_unset(monkeypatch):
     assert str(default_db()).endswith("/.cache/groovebin/library.sqlite")
     assert library_default("") == default_db()
     assert str(library_default("/cache-root")) == "/cache-root/groovebin/library.sqlite"
+
+
+def indexed(tmp_path, capsys, count):
+    """``count`` patterns, each one kick at its own velocity so none is a duplicate of another."""
+    root, db = tmp_path / "pack" / "Rock", tmp_path / "x.sqlite"
+    root.mkdir(parents=True)
+    for k in range(count):
+        (root / f"p{k:02d}.mid").write_bytes(pattern_file(240, [(0, KICK, 40 + k, 120)]))
+    assert run(capsys, "index", root.parent, "--map", "gm", "--db", db)[1].splitlines()[1] == (
+        f"  {count} pattern(s) indexed, 0 not parsed, 0 duplicate(s) skipped")
+    return db
+
+
+def test_search_lists_at_most_50_rows_by_default(tmp_path, capsys):
+    """51 patterns, one past the default."""
+    rc, out, _ = run(capsys, "search", "--db", indexed(tmp_path, capsys, 51))
+    lines = out.splitlines()
+    assert (rc, lines[0], len(lines)) == (0, "50 pattern(s) (limit reached)", 51)
+
+
+def test_search_limit_n_lists_at_most_n_rows_and_0_lists_every_one(tmp_path, capsys):
+    """51 patterns, one past the default, so a 0 read as the default would list 50."""
+    db = indexed(tmp_path, capsys, 51)
+    out = run(capsys, "search", "--limit", 1, "--db", db)[1].splitlines()
+    assert (out[0], len(out)) == ("1 pattern(s) (limit reached)", 2)
+    out = run(capsys, "search", "--limit", 0, "--db", db)[1].splitlines()
+    assert (out[0], len(out)) == ("51 pattern(s)", 52)
+
+
+@pytest.mark.parametrize(("given", "head", "listed"), [((), "50 pattern(s) (limit reached)", 50),
+                                                       (("--limit", 1), "1 pattern(s) (limit reached)", 1),
+                                                       (("--limit", 0), "51 pattern(s)", 51)])
+def test_search_like_takes_the_limit_as_search_does(tmp_path, capsys, given, head, listed):
+    """52 patterns: the 51 others ranked against one of them, one past the default."""
+    db = indexed(tmp_path, capsys, 52)
+    query = json.loads(run(capsys, "search", "--limit", 1, "--json", "--db", db)[1])[0]["id"]
+    out = run(capsys, "search", "--like", query, *given, "--db", db)[1].splitlines()
+    assert (out[0], len(out) - 1) == (head, listed)
+
+
+@pytest.mark.parametrize("case", ["no CSV", "a CSV that is a folder", "no folder", "a folder that is a file",
+                                  "the target is the CSV", "the target is inside the folder",
+                                  "the target is a file but no index"])
+def test_an_index_refused_prints_nothing_before_its_refusal(tmp_path, capsys, monkeypatch, case):
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "plain").write_text("keep")
+    (tmp_path / "MidiDb.csv").write_text("FileName\n")
+    source, db, said = {
+        "no CSV": (["--csv", "gone.csv"], "x.db", "no CSV file at gone.csv"),
+        "a CSV that is a folder": (["--csv", "lib"], "x.db", "no CSV file at lib"),
+        "no folder": (["gone"], "x.db", "no folder at gone"),
+        "a folder that is a file": (["plain"], "x.db", "no folder at plain"),
+        "the target is the CSV": (["--csv", "MidiDb.csv"], "MidiDb.csv",
+                                  f"{tmp_path / 'MidiDb.csv'} is the CSV it reads: give the index another path"),
+        "the target is inside the folder": (["lib"], "lib/x.db", f"{tmp_path / 'lib' / 'x.db'} is inside the folder it "
+                                            f"reads: give the index a path outside {tmp_path / 'lib'}"),
+        "the target is a file but no index": (["lib"], "plain",
+                                              "plain exists and is not a pattern library index: move it or give "
+                                              "another path"),
+    }[case]
+    monkeypatch.chdir(tmp_path)
+    assert main(["index", *source, "--db", db]) == 1
+    assert capsys.readouterr() == ("", f"groovebin: {said}\n")
+
+
+def test_the_changelog_says_an_index_refused_prints_nothing_first_as_the_test_above_checks():
+    assert holds(section(*CHANGELOG_0_12_0), (
+        "`index` prints nothing before it refuses a source that is not there, or a target that is the CSV, is inside "
+        "the folder, or is a file but no index, where it printed its \"indexing\" line first."))

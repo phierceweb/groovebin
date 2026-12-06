@@ -27,3 +27,13 @@ def drums(path, bars=2, ppq=960, meter=METER):
 def bass_notes(path):
     (track,) = [t for t in read(path.read_bytes()).tracks if t.notes]
     return track.notes
+
+
+def chords_index(tmp_path):
+    """An EZbass index of one groove with its chord file: an A over bar 1."""
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    lib.joinpath("g.mid").write_bytes(write(Song(960, 0, (Part(960, (Note(0, 900, 1, 45, 100),), (METER,)),))))
+    lib.joinpath("g.midchordinfo").write_text("ChordList {\nChord {\nNote 9 9 1\nTime 0 4\nChordParts 6\n}\n}\n")
+    assert main(["index", str(lib), "--map", "ezbass", "--db", str(tmp_path / "bass.sqlite")]) == 0
+    return tmp_path / "bass.sqlite"

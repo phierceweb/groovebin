@@ -4,6 +4,7 @@ the values each refuses."""
 import pytest
 
 from groovebin.transforms import Operation, Range, parse_operation, parse_select, ticks_of
+from groovebin.transforms.select_parse import number, whole_number
 
 
 def test_parse_select_reads_every_comparator_and_the_units():
@@ -146,6 +147,12 @@ def test_a_whole_number_takes_ascii_digits_only(text):
     with pytest.raises(ValueError, match="is not a whole number"):
         parse_operation("add", f"velocity={text}", ppq=960)
     assert parse_operation("add", "velocity=+2", ppq=960).value == 2
+
+
+@pytest.mark.parametrize("space", ["\x1c", "\x1d", "\x1e", "\x1f", "\x85", "\xa0"])
+def test_a_number_and_a_whole_number_take_any_space_str_strip_takes_off(space):
+    """Python's ``int`` and ``float`` refuse U+001C to U+001F around digits, which ``str.strip`` takes off."""
+    assert (whole_number(f"{space}2{space}"), number(f"1.5{space}"), number(f"{space}7")) == (2, 1.5, 7.0)
 
 
 @pytest.mark.parametrize("text", ["٢٤٠", "٢٤٠t", "²", "2_40"])

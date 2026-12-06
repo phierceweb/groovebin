@@ -122,7 +122,8 @@ ABBREVIATIONS = re.compile(r"(?<![^\W_])(?:e\.g|i\.e)\.")
 
 def matches(pattern, block):
     """Each match of ``pattern`` in ``block``, any case, with every full stop that ends no sentence hidden from it: one
-    ends a sentence where ``END`` finds it, unless it closes ``e.g.`` or ``i.e.`` with no letter or digit before it."""
+    ends a sentence where ``END`` finds it, unless it closes ``e.g.`` or ``i.e.``, lowercase, with no character
+    `str.isalnum` counts before it."""
     ends = {m.start() for m in END.finditer(block)} - {m.end() - 1 for m in ABBREVIATIONS.finditer(block)}
     unstopped = "".join("\0" if c == "." and i not in ends else c for i, c in enumerate(block))
     return [block[m.start():m.end()] for m in re.finditer(pattern, unstopped, re.IGNORECASE)]
@@ -142,18 +143,9 @@ def other_definitions(whole):
 
 
 def test_each_term_the_rules_define_is_defined_once_in_the_forms_listed():
-    """The forms: "X is", "X means", "X equals" and "X counts as", and the same of Xs ("Xs are", "Xs mean", "Xs equal",
-    "Xs count as"), with an article or none, then one word or none and an aside between commas or none before the
-    verb, and "change of Y is" with one or two words for Y; "is X" and "are Xs", with up to two words between; a word
-    starting "count", "treat", "read" or "tak", or "took", with "as X" or "for X" after it in the same sentence; a
-    second "keyswitches are not notes"; a keyswitch, with one word after it or none, that "is", "are", "counts",
-    "becomes" or "can", "may", "could", "might", "will" or "would" "be" a note, or that is counted, treated, read or
-    taken as or for one. Each lies inside one sentence of a paragraph, list item or table row. A sentence ends at a
-    full stop followed, past any `)`, `"`, `'`, `*` and `_`, by a space and a capital A to Z, unless the full stop
-    closes `e.g.` or `i.e.` with no letter or digit before it; every other full stop, and every question or exclamation
-    mark, is inside a sentence, so a form split across one is read as one sentence: reword it. A sentence in one of
-    these forms counts whether or not it defines anything ("a note that is in a rest"): reword it. Other wordings ("we
-    call a gap a rest") are not caught."""
+    """No sentence of the bass section matches a form `DEFINED` or `A_NOTE` holds but the definitions themselves, read a
+    sentence at a time as `END` and `ABBREVIATIONS` split them; a match is reworded whether or not it defines
+    anything. Other wordings ("we call a gap a rest") are not caught."""
     assert other_definitions(section(U, "### groovebin bass\n")) == []
 
 
@@ -228,14 +220,14 @@ def test_another_definition_added_to_the_section_is_found_in_its_own_words(added
     "The report counts _the kicks._ A note ends as a rest starts.",
     "The report counts (*the kicks.*) A note ends as a rest starts.",
     "The report counts the kicks. Zero notes sound as a rest starts.",
-    "The rules count a held `-`, xe.g. Am - F, as a rest.",
-    "The rules read a gap, 2i.e. A to B, as a rest.",
-    "The rules count a held `-`, éi.e. Am - F, as a rest.",
+    *(f"The rules count a held `-`, {before}{abbreviation} Am - F, as a rest." for before in ("x", "2", "é", "½")
+      for abbreviation in ("e.g.", "i.e.", "E.g.", "I.E.")),
+    *(f"The rules count a held `-`, {abbreviation} Am - F, as a rest." for abbreviation in ("E.g.", "I.E.", "e.G.", "i.E.")),
 ])
 def test_a_match_stays_inside_one_sentence(block):
     """Each block holds a form only across a full stop that ends a sentence: one a space and a capital follow, A and Z
-    among them, past each closing mark and two together, and one closing `e.g.` or `i.e.` after a letter, ASCII or
-    not, or a digit."""
+    among them, past each closing mark and two together, and one closing `e.g.` or `i.e.` with a capital in it, or in
+    either case after a character `str.isalnum` counts: an ASCII letter, a digit, a letter past ASCII or `½`."""
     assert other_definitions(section(U, BASS) + "\n\n" + block + "\n") == []
 
 

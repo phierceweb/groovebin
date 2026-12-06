@@ -7,9 +7,10 @@ from dataclasses import replace
 import pytest
 from transform_fixture import NOTES, build, mid, run
 
-from groovebin.events import Note
+from groovebin.events import Event, Note
 from groovebin.maps import note_map
-from groovebin.midi import read
+from groovebin.midi import read, write
+from groovebin.song import Part, Song
 from groovebin.transforms import PRESETS, Operation, apply_all
 
 
@@ -198,3 +199,17 @@ def test_with_a_bass_map_the_pitch_operations_of_a_run_go_first_in_a_pass_over_t
     written = fields(read(out.read_bytes()).tracks[0])
     assert written == fields(first if map_name == "ezbass" else one)
     assert all((n.tick, n.pitch, n.velocity, n.length) in written for n in part.notes if n.tag not in wanted)
+
+
+@pytest.mark.parametrize("select", [[], ["--select", "pitch=99"]])
+def test_a_track_with_no_notes_says_so_in_place_of_a_count(tmp_path, capsys, select):
+    """Track 1 is a conductor, track 3 a named track of events only; with pitch=99 track 2 has notes and none selected."""
+    tempo, name = Event(0, b"\xff\x51\x03\x07\xa1\x20"), Event(0, b"\xff\x03\x04pads")
+    src, out = tmp_path / "in.mid", tmp_path / "out.mid"
+    src.write_bytes(write(Song(480, 1, (Part(480, (), (tempo,)), Part(480, [Note(0, 60, 10, 36, 100)]),
+                                        Part(480, (), (name,))))))
+    rc, text, _ = run(capsys, "transform", src, "-o", out, *select, "--op", "add:velocity=5")
+    assert rc == 0, text
+    assert text.splitlines()[:3] == ["track 1: no notes; add:velocity=5",
+                                     f"track 2: {0 if select else 1} of 1 note(s) selected; add:velocity=5",
+                                     "track 3 'pads': no notes; add:velocity=5"]

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 from .timing_ramps import Ramp, ramps_of
 
-DEFAULT_TEMPO = 500_000
+DEFAULT_TEMPO_USEC = 500_000
 MAX_TEMPO = 0xFFFFFF
 
 
@@ -81,7 +81,7 @@ class TempoMap:
     def at(self, tick: int) -> int:
         """Microseconds per quarter note in force at ``tick``; the first point applies before it."""
         if not self.points:
-            return DEFAULT_TEMPO
+            return DEFAULT_TEMPO_USEC
         i = bisect_right(self._ticks, tick)
         return self.points[max(i - 1, 0)][1]
 
@@ -91,7 +91,7 @@ class TempoMap:
     def _units(self, tick: int) -> int:
         """Ticks times microseconds per quarter note from tick 0 to ``tick``."""
         if not self.points:
-            return tick * DEFAULT_TEMPO
+            return tick * DEFAULT_TEMPO_USEC
         i = max(bisect_right(self._ticks, tick) - 1, 0)
         return self._elapsed[i] + (tick - self._ticks[i]) * self.points[i][1]
 
@@ -114,7 +114,7 @@ class TempoMap:
         per_ms = ppq * 1000
         units = per_ms * ms - per_ms // 2
         if not self.points:
-            return -(-units // DEFAULT_TEMPO)
+            return -(-units // DEFAULT_TEMPO_USEC)
         i = max(bisect_right(self._elapsed, units) - 1, 0)
         return self._ticks[i] - (self._elapsed[i] - units) // self.points[i][1]
 
@@ -125,7 +125,7 @@ class TempoMap:
             raise ValueError(f"{seconds:g} seconds is not a finite number")
         units = seconds * ppq * 1_000_000
         if not self.points:
-            return math.floor(units / DEFAULT_TEMPO + 0.5)
+            return math.floor(units / DEFAULT_TEMPO_USEC + 0.5)
         i = max(bisect_right(self._elapsed, units) - 1, 0)
         return math.floor(self._ticks[i] + (units - self._elapsed[i]) / self.points[i][1] + 0.5)
 

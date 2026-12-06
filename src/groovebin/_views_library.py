@@ -2,22 +2,44 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from ._given import given, shell_word
 from .library.groove_text import rhythm_text
 from .library.search import MAX_QUERY_BARS
+from .library.show import not_parsed
 
 
 def _cell(value: object, width: int) -> str:
+    """``value`` cut to ``width`` and padded to it; one shown in quotes as `repr` writes it is kept whole, past the
+    width where it is longer, so it can push the columns after it out of line."""
     text = "" if value is None else f"{value:g}" if isinstance(value, float) else str(value)
-    return text[:width].ljust(width)
+    return (text[:width] if text == given(text) else given(text)).ljust(width)
 
 
-def indexed(counts: dict) -> str:
-    line = (f"  {counts['parsed']} pattern(s) indexed, {counts['failed']} not parsed, "
+FIRST_FAILED = 5
+
+
+def indexed(counts: dict, first_failed: list[dict], *, db: Path | None) -> str:
+    """The counts, then the first `FIRST_FAILED` rows that did not parse and how many more, with the command that lists
+    them all, which gives ``db`` where the index is not the default."""
+    empty = f"{counts['empty']} of them with no notes, " if counts["empty"] else ""
+    line = (f"  {counts['parsed']} pattern(s) indexed, {empty}{counts['failed']} not parsed, "
             f"{counts['duplicates']} duplicate(s) skipped")
     if counts["chords"] or counts["unread_chords"]:
         line += (f"\n  {counts['chords']} with chord labels beside {'it' if counts['chords'] == 1 else 'them'}, "
                  f"{counts['unread_chords']} chord file(s) not read")
+    line += "".join(f"\n    {not_parsed(r)}" for r in first_failed)
+    if more := counts["failed"] - len(first_failed):
+        line += f"\n    and {more} more; every one is listed by: groovebin search --failed" + (
+            "" if db is None else f" --db {shell_word(db, path=True)}")
     return line
+
+
+def failed(rows: list[dict], limit: int | None) -> list[str]:
+    """`search --failed`'s listing: each row as `show` prints it."""
+    return [f"{len(rows)} pattern(s) not parsed{' (limit reached)' if limit and len(rows) == limit else ''}",
+            *(f"  {r['id']}  {not_parsed(r)}" for r in rows)]
 
 
 def found(rows: list[dict], limit: int | None, *, distinct: int = 0) -> list[str]:

@@ -84,6 +84,8 @@ class _Track:
             first = self.take(1)[0]
             if first == 0xFF:
                 meta_type = self.take(1)[0]
+                if meta_type & 0x80:
+                    raise self.fail(f"meta type 0x{meta_type:02X} at tick {tick} is not below 0x80")
                 length = self.vlq()
                 out.append((tick, bytes([0xFF, meta_type]) + _vlq_bytes(length) + self.take(length)))
             elif first in (0xF0, 0xF7):

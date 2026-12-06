@@ -1,6 +1,10 @@
-import pytest
+import itertools
 
-from groovebin.harmony import (QUALITIES, Chord, chart, chart_spans, note_number, parse_chord, pitch_class, pitch_name,
+import pytest
+from doc_sentences import CHANGELOG_0_12_0, holds, section
+
+from groovebin.harmony import (QUALITIES, Chord, chart, chart_spans, into_register, note_number, parse_chord, pitch_class, pitch_name,
+                               refuse_narrow,
                                revoice)
 from groovebin.timing import MeterMap
 
@@ -138,3 +142,57 @@ def test_a_rest_leaves_a_gap_between_spans():
     four = MeterMap(960, ((0, 4, 4),))
     spans = chart_spans(chart("| Am - | - F |", rests=True), four, 2)
     assert [(s.start, s.end, str(s.chord)) for s in spans] == [(0, 1920, "Am"), (3840 + 1920, 7680, "F")]
+
+
+@pytest.mark.parametrize(("pitch", "register", "moved"), [
+    (40, (28, 50), 40), (28, (28, 50), 28), (50, (28, 50), 50),        # inside, and on each end
+    (27, (28, 50), 39), (3, (28, 50), 39), (51, (28, 50), 39), (75, (28, 50), 39),
+])
+def test_a_pitch_moves_by_octaves_up_into_a_register_then_down_into_it(pitch, register, moved):
+    assert into_register(pitch, register) == moved
+
+
+INTO_REGISTER = ("`into_register(pitch, register)` moves a pitch by octaves into `register`, a (low, high) pair, and "
+                 "leaves one already inside where it is; a register that holds fewer than 12 notes, or is upside "
+                 "down, is refused, as `refuse_narrow(register)` refuses it.")
+INTO_REGISTER_CHANGE = ("`harmony.into_register`: a pitch moved by octaves into a register, and `harmony.refuse_narrow`, "
+                        "the refusal of a register that holds fewer than 12 notes or is upside down, which it "
+                        "makes; "
+                        "`transforms.theory.no_hold`, the `Hold` that keeps no pitch, the `hold` default of "
+                        "`scale_quantize`, `diatonic`, `change_key` and `follow`.")
+
+
+def test_the_into_register_sentences_are_in_the_api_page_and_the_changelog():
+    assert holds(section("docs/api.md", "## Harmony"), INTO_REGISTER)
+    assert holds(section(*CHANGELOG_0_12_0), INTO_REGISTER_CHANGE)
+
+
+EDGES = (*range(0, 15), *range(40, 55), *range(113, 128))
+
+
+def test_a_pitch_ends_inside_a_register_of_12_notes_or_more_and_a_smaller_or_upside_down_one_is_refused():
+    """Every pitch 0-127 into every register whose ends are each 0-14, 40-54 or 113-127: each count of notes from none
+    (upside down) through 11 to 12 and more, at both ends of the MIDI range. A register holds its two ends."""
+    reached = set()
+    for pitch, low, high in itertools.product(range(128), EDGES, EDGES):
+        held = len(range(low, high + 1))
+        if held < 12:
+            with pytest.raises(ValueError) as caught:
+                into_register(pitch, (low, high))
+            assert str(caught.value) == f"a register of {low}-{high}: a register holds 12 notes or more"
+            reached.add("upside down" if high < low else "under 12 notes")
+            continue
+        got = into_register(pitch, (low, high))
+        assert got % 12 == pitch % 12 and low <= got <= high
+        assert got == pitch or not low <= pitch <= high
+        reached.add("inside" if got == pitch else "from above" if pitch > high else "from below")
+        reached.add("12 notes exactly" if held == 12 else "more")
+    assert reached == {"upside down", "under 12 notes", "inside", "from above", "from below", "12 notes exactly", "more"}
+
+
+@pytest.mark.parametrize("register", [(40, 50), (50, 40), (40, 40), (-5, 5)])
+def test_refuse_narrow_refuses_a_register_of_fewer_than_12_notes_or_upside_down(register):
+    with pytest.raises(ValueError) as caught:
+        refuse_narrow(register)
+    assert str(caught.value) == f"a register of {register[0]}-{register[1]}: a register holds 12 notes or more"
+    refuse_narrow((40, 51))

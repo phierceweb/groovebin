@@ -11,6 +11,7 @@ from pathlib import Path
 
 from groovebin._views import spoken
 from groovebin.cli import build_parser
+from test_package_layering import BOUNDARY, rank, unit_of
 
 ROOT = Path(__file__).resolve().parents[1]
 USAGE = ROOT / "docs" / "usage.md"
@@ -179,8 +180,6 @@ def test_links_are_checked(tmp_path):
 
 
 LIBRARY = ROOT / "src" / "groovebin"
-BOUNDARY = {"cli.py", "_parsers.py", "_views.py", "_views_library.py", "_views_bass.py", "_files.py",
-            "_commands_library.py", "_commands_bass.py"}
 PART_WORD = re.compile(r"(?<![a-z])part(?![a-z])", re.I)
 
 
@@ -188,7 +187,7 @@ def part_wording(root: Path = LIBRARY) -> list[tuple[str, str, str]]:
     """(where, exception raised, message) for every string the library raises that holds "part"."""
     found = []
     for path in sorted(root.rglob("*.py")):
-        if path.name in BOUNDARY:
+        if rank(unit_of(path, root)) == BOUNDARY:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for raised in (n for n in ast.walk(tree) if isinstance(n, ast.Raise)):
@@ -214,3 +213,13 @@ def test_the_command_line_never_repeats_the_librarys_word_for_a_track():
 def test_the_track_wording_check_finds_one(tmp_path):
     (tmp_path / "m.py").write_text('def f():\n    raise ValueError("the part is late")\n')
     assert [(n, w) for _where, n, w in part_wording(tmp_path)] == [("ValueError", "the part is late")]
+
+
+def test_the_track_wording_check_skips_the_modules_the_layering_test_ranks_as_boundary_and_no_other(tmp_path):
+    """An unranked ``_commands_new.py`` is read, as the layering test fails a module it has no rank for."""
+    for name in ("cli.py", "_commands_new.py", "_views_new.py", "_files.py", "maps.py"):
+        (tmp_path / name).write_text('def f():\n    raise ValueError("the part is late")\n')
+    (tmp_path / "library").mkdir()
+    (tmp_path / "library" / "_files.py").write_text('def f():\n    raise ValueError("the part is late")\n')
+    assert sorted(where.split(":")[0] for where, _n, _t in part_wording(tmp_path)) == ["_commands_new.py",
+                                                                                       "library/_files.py", "maps.py"]

@@ -3,6 +3,7 @@
 import time
 
 import pytest
+from doc_sentences import CHANGELOG_0_12_0, holds, section
 
 from groovebin.events import Event, Note
 from groovebin.harmony import chart, chart_spans
@@ -136,9 +137,21 @@ def test_a_note_already_outside_the_register_is_not_folded():
     assert pitches(out) == [72] and out.folded == 0
 
 
-def test_a_register_narrower_than_an_octave_is_refused():
-    with pytest.raises(ValueError, match="a register of 40-50 is narrower than an octave"):
-        follow(part(note(0, 40)), None, spans("C", 1), spans("F", 1), register=(40, 50))
+@pytest.mark.parametrize("notes", [(), (40,)], ids=["no notes", "a note"])
+@pytest.mark.parametrize("register", [(40, 50), (52, 40), (127, 0)],
+                         ids=["11 notes", "upside down 12 apart", "upside down across the range"])
+def test_a_register_of_fewer_than_12_notes_or_upside_down_is_refused_as_the_bass_refuses_it(register, notes):
+    """Upside down 12 notes or more apart, so its width alone would let it through; with no notes, no note reaches
+    `into_register`, which refuses the same registers."""
+    with pytest.raises(ValueError) as e:
+        follow(part(*(note(0, p) for p in notes)), None, spans("C", 1), spans("F", 1), register=register)
+    assert str(e.value) == f"a register of {register[0]}-{register[1]}: a register holds 12 notes or more"
+
+
+def test_the_changelog_says_follow_refuses_a_register_as_the_test_above_checks():
+    assert holds(section(*CHANGELOG_0_12_0), (
+        "`transforms.follow` refuses a register of fewer than 12 notes, or upside down, saying \"a register holds 12 "
+        "notes or more\", in place of \"is narrower than an octave\"."))
 
 
 def test_a_note_read_at_a_change_is_anticipated_only_when_the_chords_there_differ():
@@ -190,7 +203,7 @@ def test_ringing_is_read_from_where_the_note_was_read():
     assert follow(part(note(BAR - 20, 62, length=100)), None, spans("| C | C |"), spans("| C | F |")).ringing == 0
 
 
-def test_a_register_of_exactly_an_octave_is_enough_and_laid_charts_end_with_the_part():
+def test_a_register_of_12_notes_is_enough_and_laid_charts_end_with_the_part():
     assert pitches(follow(part(note(0, 40)), None, spans("C", 1), spans("F", 1), register=(40, 51))) == [45]
     assert (len(laid(chart("C"), METERS, BAR)), len(laid(chart("C"), METERS, BAR + 1))) == (1, 2)
 

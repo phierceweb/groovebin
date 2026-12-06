@@ -27,7 +27,7 @@ from .search import full_rows
 
 TIMING, VELOCITY = 5, 6
 FILL_EVERY = 4
-DEFAULT_TEMPO = 120.0
+DEFAULT_BPM = 120.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,8 +202,9 @@ def crashed(picks: list[Pick], bars: list[list[Note]], maps: list[str]) -> tuple
     hi-hat but not its pedal, and the ride) on that downbeat, and the bars (0-based) that took one. The downbeat is the
     bar's first 32nd note: a note that starts in it is on the downbeat. The crash is as loud as the loudest note on the
     downbeat, else the loudest note in the fill bar, a crash it took itself included, else velocity 100, on the
-    channel of a note of the bar, else of the fill bar, else 10. A bar with a ``cymbal`` note (a term starting
-    ``cymbal``, which the ride's is not) on its downbeat already is left alone."""
+    channel of the bar's first note on the downbeat, in the order the bar holds them, else of the bar's first note,
+    else of the fill bar's first, else 10. A bar with a ``cymbal`` note (a term starting ``cymbal``, which the ride's
+    is not) on its downbeat already is left alone."""
     bars, added = list(bars), []
     for k in range(1, len(picks)):
         kit = drum_map(maps[k])
@@ -271,7 +272,7 @@ def phrase(pool: Pool, *, bars: int, seed: int, fills: bool = False, map_name: s
     tempo = picks[0].bar.tempo
     usable = tempo is not None and math.isfinite(tempo) and 60_000_000 / 0xFFFFFF < tempo <= 60_000_000
     return Phrase(seed, pool.sig, tuple(picks), tuple(_ended(notes)), dict(sorted((+missing).items())),
-                  cast(float, tempo) if usable else DEFAULT_TEMPO, target_map, unmapped, added, target)
+                  cast(float, tempo) if usable else DEFAULT_BPM, target_map, unmapped, added, target)
 
 
 def phrase_song(ph: Phrase) -> Song:

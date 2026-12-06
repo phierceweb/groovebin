@@ -1,5 +1,8 @@
 # Using groovebin
 
+Every command and flag. For five jobs from start to finish, each command with what it prints, see the
+[cookbook](cookbook.md); for the Python library, [api.md](api.md).
+
 ## Table of contents
 
 - [Install](#install)
@@ -35,10 +38,13 @@ groovebin needs Python 3.12 or newer. From a checkout, for development:
 
 `groovebin --version` prints the installed version. A MIDI file a command reads or writes is a Standard
 MIDI File, format 0 or 1. An error is one line on stderr and exit status 1; a malformed command line
-prints its usage and exits 2. On stdout, text from the command line that holds a character Python does not count as
-printable (`str.isprintable`), a tab or a line break among them, is shown in quotes as `repr` writes it, whether a
-path (`index`'s folder and `--db` as `pathlib` writes them), a file name taken from one or other text; in an error
-that exits 1, each character `str.splitlines` breaks a line at is written as `repr` escapes it.
+prints its usage and exits 2. Text from the command line that holds a character Python does not count as printable
+(`str.isprintable`), a tab or a line break among them, is shown in quotes as `repr` writes it, on stdout and in an
+error: as typed, or the part of it a refusal names, or as the file name of a path typed, but `--db`, `--csv` and
+`index`'s folder as `pathlib` writes them. Python's usage error for an abbreviated flag that could match several
+flags shows it as typed, with any value after its `=`. The names `index`, `search` and `show` print from an index
+are shown the same way as text from the command line. In an error that exits 1, any other character
+`str.splitlines` breaks a line at is written as `repr` escapes it.
 
 ### groovebin remap
 
@@ -195,23 +201,24 @@ band is 1–127.
 | `change-key` | a key, required | every note to its degree in the new key, the shorter way round (down at a tritone); the whole track; no `--select` |
 | `follow` | a chart, required, as `--chords` takes it | notes moved onto the chart's chords, each by its place in the chord it was played over |
 
-A key is a note and a scale — `A minor`, `F# dorian`, `Bb` for B-flat major — from major, minor, dorian,
-phrygian, lydian, mixolydian, locrian, harmonic-minor, melodic-minor, major-pentatonic, minor-pentatonic and
-blues. The key the notes are in is `--key` when given, else the file's key signatures, each from its own bar,
-else one estimated from the transformed tracks' notes, which names a major key and its relative minor; the run
-says which on its first line; it says too how many key signatures it could not read. `scale-quantize=KEY` needs
-none of these, and `--key` is refused when no preset reads it. After `half-speed` or `double-speed`, a preset
-that reads the file's key signatures is refused when they change key, since the notes have moved off them: put
-the preset first, or run it on the copy. `change-key` reads one key for the whole run, the one in force at the
-first note of the tracks it transforms, and moves every track by the same interval; from an estimate it takes
-the notes in the target's mode, which works for the seven modes and needs `--key` for the rest. When the new
-key is major or minor, the key signature in force at that first note becomes the new key's, and the track's
-other key signatures move by the same interval — except on a change of mode, which says nothing about where
-they go: those are left as they were, and the run says how many. It says too when key signatures sit on a track
-it did not transform. With no `--select`, polyphonic aftertouch moves with its notes. With `--map` naming a
-bass map, keyswitches never change pitch, in these presets and in every pitch operation, while the other
-operations of a pass still move them; a step that would move a played note onto a keyswitch is refused. A drum
-map refuses these presets.
+A key is a note and a scale — `A minor`, `F# dorian`, `Bb` for B-flat major — from major, minor, dorian, phrygian,
+lydian, mixolydian, locrian, harmonic-minor, melodic-minor, major-pentatonic, minor-pentatonic and blues. The key
+the notes are in is `--key` when given, else the file's key signatures, each from its own bar, else one estimated
+from the transformed tracks' notes, which names a major key and its relative minor; the run says which on its first
+line; it says too how many key signatures it could not read. `scale-quantize=KEY` needs none of these, and `--key`
+is refused when no preset reads it. After `half-speed` or `double-speed` with no `change-key` before them, a preset
+that reads the file's key signatures is refused when they change key, since the notes have moved off them: put the
+preset first, or run it on the copy. After `change-key`, `diatonic` and a `scale-quantize` with no key of its own
+are refused when the key is the file's key signatures and they change key: put them first. `change-key` reads one
+key for the whole run, the one in force at the first note of the tracks it transforms, and moves every track by the
+same interval; from an estimate it takes the notes in the target's mode, which works for the seven modes and needs
+`--key` for the rest. When the new key is major or minor, the key signature in force at that first note becomes the
+new key's, and the track's other key signatures move by the same interval — except on a change of mode, which says
+nothing about where they go: those are left as they were, and the run says how many. It says too when key signatures
+sit on a track it did not transform. With no `--select`, polyphonic aftertouch moves with its notes. With `--map`
+naming a bass map, keyswitches never change pitch, in these presets and in every pitch operation, while the other
+operations of a pass still move them; a step that would move a played note onto a keyswitch is refused. A drum map
+refuses these presets.
 
 `follow=CHART` moves each selected note from the chord it was played over to CHART's chord at the same place, by
 its place in that chord: the chord's bass note to the new bass note, its own third, fifth and seventh to the new
@@ -410,8 +417,9 @@ the chords they are labelled with:
 
 A change, in these rules, is a new bass note: `Am` to `Am7` is none, `C` to `C/E` is one. A sixteenth is a quarter
 of the drum file's ticks per quarter note, an eighth half of them and a 32nd an eighth of them, each rounded down. The
-rules refuse chords that start a 32nd note or less apart, the same chord repeated included. The rules refuse a
-drum file with fewer than 8 ticks a quarter note, and a chart bar with more chords and rests than ticks.
+rules refuse chords that start a 32nd note or less apart, the same chord repeated included. That refusal names the
+bar where the first of two such chords starts. The rules refuse a drum file with fewer than 8 ticks a quarter note,
+and a chart bar with more chords and rests than ticks.
 
 Three options change those rules, for a line that plays its roots with the kick and the snare:
 
@@ -431,8 +439,10 @@ note in it, or, if it has none, in the chords straight after it that keep its ba
 never pushed. A kick, or a snare with `--on kick,snare`, in a rest a 32nd note or less before the chord after it
 can give that chord its bass note, at that chord's start. A note that a stroke in the chords would put within a
 32nd note of any of these is played there instead: the first chord's start, a change, and where the chords come
-back after a rest. A chart that leaves the drums' bars with no chord at all is refused. Only the rules take a rest:
-with `--library`, and in every other command's chart, one is refused.
+back after a rest. A chart that leaves the drums' bars with no chord at all is refused. A chart under which the
+line would have no note, keyswitches aside, is refused too, which can happen only where no kick, or snare with
+`--on kick,snare`, falls inside its chords. Only the rules take a rest: with `--library`, and in every other
+command's chart, one is refused.
 
 With `--push`, `--root-only`, or a rest anywhere in the chart, no approach notes are written: `--approach` is
 then 0 unless given, and a rate above 0 is refused.
@@ -451,16 +461,17 @@ under the vibrato (CC 1), sustain (CC 64), damping (CC 67) and pitch bend its so
 to rest where its source had set none, so a pedal one groove held does not stay down in the next. `--role`
 and `--tempo` narrow the bars it picks from, and the report names each bar's source.
 
-`--roots-from` takes the chords from another bassline instead, as `groovebin roots` reads them, and prints the
-chart it used. With `--map ezbass`, `--mute` puts EZbass's loud-mute keyswitch, as its own "snare to mute" does,
-on each snare the bass leaves open: one inside the chords with no note of the line, keyswitches aside, starting
-within a 32nd note of it. `--mute` is refused with `--on kick,snare`. The `--mute` keyswitches are not notes in
-these rules: none is the note before another or the next note, and each ends by the next keyswitch, the next rest
-or the end of the last chord. The file holds the drum file's tempo and meter on a first track and the line on a
-second, at its PPQ. The report counts the notes on kicks, the chord changes, the approach notes and the mutes, and
-the notes on snares and the pushes when those are asked for; a note that was already on the new bass note, in any
-octave, is not counted as a push. It says how many of the drum file's time signatures were skipped, as
-`groovebin notes` does. The same seed and files give the same line.
+`--roots-from` takes the chords from another bassline instead, as `groovebin roots` reads them, and prints the chart
+it used; a file that gives no chord over the drum file's bars, such as one with no note in them other than the
+keyswitches of the map `--map` names, is refused. With `--map ezbass`, `--mute` puts EZbass's loud-mute keyswitch,
+as its own "snare to mute" does, on each snare the bass leaves open: one inside the chords with no note of the line,
+keyswitches aside, starting within a 32nd note of it. `--mute` is refused with `--on kick,snare`. The `--mute`
+keyswitches are not notes in these rules: none is the note before another or the next note, and each ends by the
+next keyswitch, the next rest or the end of the last chord. The file holds the drum file's tempo and meter on a
+first track and the line on a second, at its PPQ. The report counts the notes on kicks, the chord changes, the
+approach notes and the mutes, and the notes on snares and the pushes when those are asked for; a note that was
+already on the new bass note, in any octave, is not counted as a push. It says how many of the drum file's time
+signatures were skipped, as `groovebin notes` does. The same seed and files give the same line.
 
 | Flag | |
 |---|---|
@@ -479,7 +490,7 @@ octave, is not counted as a push. It says how many of the drum file's time signa
 | `--library DB` | pick real bars from a bass library index instead of the rules |
 | `--role ROLE` | with `--library`, only patterns of this role |
 | `--tempo RANGE` | with `--library`, only patterns in this tempo range, as `groovebin search` takes it |
-| `--low NOTE`, `--high NOTE` | the register, at least an octave, as note names with C4 = 60 (default E1 to D3); with a bass map it starts above the map's keyswitches |
+| `--low NOTE`, `--high NOTE` | the register, 12 notes or more, as note names with C4 = 60 (default E1 to D3); with a bass map it starts above the map's keyswitches |
 | `--seed N` | 0 or more; without it a new seed is chosen and printed |
 | `--force` | replace an existing `--out` file |
 
@@ -491,7 +502,11 @@ octave, is not counted as a push. It says how many of the drum file's time signa
 Builds the pattern library index from every `.mid` file under a folder, or from a `MidiDb.csv` (which
 carries each pattern's file). The index is replaced whole only when the build succeeds; a file that
 cannot be read or does not parse, or a subfolder that cannot be listed, is kept as a row that says why
-and is left out of searches. A folder that cannot be listed at all fails the build.
+and is left out of searches. The report names the first five such rows by file name, each with why; past five,
+the line after them gives, after its first colon, the command that lists every one: `search --failed`, with `--db`
+where the index was given one. A path in it that holds a character that does not print is shown in quotes as `repr`
+writes it, which a shell does not read: retype it. A pattern with no notes is indexed, counted in the report and left
+out of searches. A folder that cannot be listed at all fails the build.
 
 A folder's patterns are labelled from their paths:
 
@@ -512,8 +527,13 @@ snare (sidestick included) and the hands (the hi-hat but not its pedal, and the 
 the numbers `search` filters on and `show` prints — density, syncopation, subdivision, eighth and sixteenth
 swing, how far behind the beat the snare sits, and how much harder the hands strike on the beat than off it,
 with each voice's accent profile. A library indexed without a map has none of these. Every pattern keeps its
-channel events — controllers, aftertouch, pitch bend, program changes — beside its notes. An index written by
-an earlier groovebin is refused; build it again.
+channel events — controllers, aftertouch, pitch bend, program changes — beside its notes. An index in a layout
+this version does not read, such as one written before 0.5.0, is refused with the `groovebin index` command that
+builds it again, which ends the message and starts after the first colon that follows the words "this command". It
+holds the folder or CSV the index was built from, else `FOLDER` or `CSV` in its place; the `--map` it was built
+with, else `--map` where its patterns share a map; and its `--db`. An index written by 0.12.0 or later keeps its
+folder or CSV and its map. A path or map name in the command that holds a
+character that does not print is shown in quotes as `repr` writes it, which a shell does not read: retype it.
 
 A folder index also reads the chord file EZbass keeps beside each of its grooves (`.midchordinfo`), from
 the folder you pass and nowhere else: the chords the groove was played over, how often they change a bar,
@@ -535,7 +555,11 @@ grooves with chords and any chord file it could not read.
     groovebin search --rhythm "kick=x.....x.x....... snare=....x.......x..."
 
 Lists the patterns matching every filter given, with id, meter, tempo, beat or fill, bars, role,
-category, group and variant. `--json` adds every feel column.
+category, group and variant. `--json` adds every feel column. A pattern with no notes is never listed.
+
+`--failed` lists the patterns that did not parse instead, by file name: each one's id, file and why, as
+`show` prints it, and with `--json` its labels too. It lists every one unless `--limit` is given, and
+takes no filter, `--like` or `--rhythm`.
 
 The feel filters read what the index recorded with `--map`:
 
@@ -560,7 +584,7 @@ The feel filters read what the index recorded with `--map`:
   below 0 — and five have none: the hands stay on the beats in three and play neither hi-hat nor ride in two
 
 `--swing` is the source's own label, a `MidiDb.csv`'s Swing column. Measured against the notes of
-Addictive Drums 2's own library, its values below 0.5 go with swung eighths and those above 0.5 with
+Addictive Drums 2's grooves, its values below 0.5 go with swung eighths and those above 0.5 with
 swung sixteenths; `--swing8` and `--swing16` read either from the notes of any library.
 
 `--like` ranks by rhythm instead, nearest first, with the distance leading each row. For each of the
@@ -605,7 +629,8 @@ search with.
 | `--like ID\|FILE` | rank by rhythm against a pattern's id or a `.mid` file |
 | `--like-map MAP` | the drum map a `--like` file's notes follow; needed for a file, refused for an id |
 | `--rhythm LANES` | rank by rhythm against typed lanes; only the lanes given count |
-| `--limit N` | at most N rows (default 50; 0 for all) |
+| `--failed` | the patterns that did not parse, by file name, with why |
+| `--limit N` | at most N rows (default 50, every one with `--failed`; 0 for all) |
 | `--json` | the rows as JSON |
 | `--db FILE` | the index file |
 
@@ -655,8 +680,7 @@ fits; among equal sequences a pattern starts on its first bar, and the seed deci
 their own hands, velocities and timing. With `--fills`, every fourth bar is still the fill nearest the groove
 bar it replaces. The listing adds how many bars are exact, the steps off and the changes of pattern.
 
-Bars from different patterns can join awkwardly, and two options smooth the joins. Without them, a seed
-gives the same notes at the same times it always has:
+Bars from different patterns can join awkwardly, and two options, both off unless given, smooth the joins:
 
 - `--crash` works on the bars before timing and velocity are humanised. It puts a crash — the map's `cymbal 1` —
   on the downbeat after each fill, in place of the hands (the hi-hat but not its pedal, and the ride) on that

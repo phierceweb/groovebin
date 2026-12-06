@@ -16,7 +16,8 @@ Keys = Scale | Sequence[tuple[int, Scale]]
 Hold = Callable[[int], bool]
 
 
-def _never(pitch: int) -> bool:
+def no_hold(pitch: int) -> bool:
+    """The `Hold` that keeps no pitch where it is."""
     return False
 
 
@@ -84,17 +85,17 @@ def _pitched(part: Part, mask: Mask | None, move: Callable[[int, int], int], hol
     return replace(part, notes=notes, events=events)
 
 
-def scale_quantize(part: Part, mask: Mask | None, keys: Keys, *, hold: Hold = _never) -> Part:
+def scale_quantize(part: Part, mask: Mask | None, keys: Keys, *, hold: Hold = no_hold) -> Part:
     """Each selected note outside its key moved to the nearer scale note, the lower on a tie."""
     return _pitched(part, mask, lambda pitch, tick: quantized(pitch, key_at(keys, tick)), hold)
 
 
-def diatonic(part: Part, mask: Mask | None, steps: int, keys: Keys, *, hold: Hold = _never) -> Part:
+def diatonic(part: Part, mask: Mask | None, steps: int, keys: Keys, *, hold: Hold = no_hold) -> Part:
     """Each selected note moved ``steps`` along its key's scale."""
     return _pitched(part, mask, lambda pitch, tick: stepped(pitch, key_at(keys, tick), steps), hold)
 
 
-def change_key(part: Part, source: Keys, target: Scale, *, hold: Hold = _never, at: int | None = None) -> Part:
+def change_key(part: Part, source: Keys, target: Scale, *, hold: Hold = no_hold, at: int | None = None) -> Part:
     """Every note and aftertouch key from the key in force at ``at`` — the part's first note, else tick 0 — to
     ``target``. With a major or minor ``target``, the key signature in force at ``at`` becomes the target's and the
     part's others move by the same interval; on a change of mode, those in other keys are left as they were."""

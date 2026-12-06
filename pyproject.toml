@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "groovebin"
-version = "0.11.0"
-description = "MIDI files, note maps and a pattern library in Python: translate drum maps, transform notes, index and search grooves — no DAW or plug-in needed"
+version = "0.12.0"
+description = "MIDI files, note maps and a pattern library in Python: translate drum maps, transform notes, index and search grooves, write a bassline to a drum part — no DAW or plug-in needed"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"
@@ -27,6 +27,7 @@ dependencies = [
 ]
 
 [project.urls]
+Homepage = "https://phierceweb.com/projects/groovebin/"
 Repository = "https://github.com/phierceweb/groovebin"
 Changelog = "https://github.com/phierceweb/groovebin/blob/main/CHANGELOG.md"
 Issues = "https://github.com/phierceweb/groovebin/issues"
@@ -35,7 +36,7 @@ Issues = "https://github.com/phierceweb/groovebin/issues"
 groovebin = "groovebin.cli:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "ruff>=0.6", "mido~=1.3", "mypy~=2.3.1"]
+dev = ["pytest>=8.0", "ruff>=0.6", "mido~=1.3", "mypy~=2.3.1", "pyyaml>=6"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

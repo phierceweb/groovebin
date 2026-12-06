@@ -9,9 +9,10 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import TypedDict, Unpack
 
+from .._given import given, shell_word
 from .groove import SUBDIVISIONS, Bar, distance, from_json
 from .index import COLUMNS, SCHEMA
-from .sidecar import QUALITIES
+from .sidecar import THIRD_QUALITIES
 
 SHOWN = ("id", "library", "category", "group_name", "variant", "role", "meter", "tempo", "is_beat", "is_fill",
          "swing", "intensity", "bars", "ppq", "map", "file", "density", "syncopation", "subdivision", "swing8",
@@ -75,17 +76,42 @@ def parse_range(text: str) -> tuple[str, list[float]]:
 def connect(db_path: Path) -> sqlite3.Connection:
     db_path = Path(db_path)
     if not db_path.is_file():
-        raise FileNotFoundError(f"no pattern library index at {db_path}: build it with `groovebin index`")
+        raise FileNotFoundError(f"no pattern library index at {given(db_path)}: build it with `groovebin index`")
     con = sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True)
     con.row_factory = sqlite3.Row
     try:
-        schema = dict(con.execute("SELECT name, value FROM meta").fetchall()).get("schema")
+        meta = dict(con.execute("SELECT name, value FROM meta").fetchall())
     except sqlite3.DatabaseError:
-        schema = None
-    if schema != str(SCHEMA):
+        meta = {}
+    if meta.get("schema") != str(SCHEMA):
+        how = _rebuild(con, meta, db_path) if "schema" in meta else None
         con.close()
-        raise ValueError(f"{db_path} is not a pattern library index this version reads: rebuild it with `groovebin index`")
+        if how is None:
+            raise ValueError(f"{given(db_path)} is not a pattern library index this version reads: rebuild it with "
+                             "`groovebin index`")
+        raise ValueError(f"the index is in a layout this version does not read: rebuild it with {how}")
     return con
+
+
+def _rebuild(con: sqlite3.Connection, meta: dict, db_path: Path) -> str:
+    """The end of the refusal of an index of another schema: the `groovebin index` command that rebuilds it, last,
+    from what it kept — its path, else ``FOLDER`` or ``CSV`` and which to give; the map it was built with, else the
+    one its rows hold."""
+    if "map" in meta:
+        maps = {meta["map"]}
+    else:
+        try:
+            maps = {m for (m,) in con.execute("SELECT DISTINCT map FROM beats")}
+        except sqlite3.DatabaseError:
+            maps = set()
+    csv, path = meta.get("source") == "csv", meta.get("path")
+    stand_in = "CSV" if csv else "FOLDER"
+    words = ["groovebin", "index", *["--csv"] * csv, shell_word(path, path=True) if path else stand_in]
+    if len(maps) == 1 and (only := maps.pop()):
+        words += ["--map", shell_word(only)]
+    words += ["--db", shell_word(db_path, path=True)]
+    note = "" if path else f", {stand_in} being the {'MidiDb.csv' if csv else 'folder'} it indexed"
+    return f"this command{note}: {' '.join(words)}"
 
 
 def like(text: str) -> str:
@@ -98,7 +124,7 @@ def _where(*, category: str | None = None, meter: str | None = None, fill: bool 
            **ranges: str | None) -> tuple[str, list]:
     if unknown := sorted(set(ranges) - set(RANGES)):
         raise TypeError(f"no filter {', '.join(unknown)}")
-    where: list[str] = ["error IS NULL"]
+    where: list[str] = ["error IS NULL", "bars > 0"]
     args: list[str | float] = []
     if subdivision is not None:
         if subdivision not in SUBDIVISIONS:
@@ -106,7 +132,7 @@ def _where(*, category: str | None = None, meter: str | None = None, fill: bool 
         where.append("subdivision = ?")
         args.append(subdivision)
     if quality is not None:
-        if quality not in QUALITIES:
+        if quality not in THIRD_QUALITIES:
             raise ValueError(f"no quality {quality!r}: major or minor")
         where.append("quality = ?")
         args.append(quality)
@@ -165,6 +191,18 @@ def query_bars(bars: Iterable[Bar]) -> tuple[tuple[Bar, ...], int]:
     return tuple(distinct[:MAX_QUERY_BARS]), len(distinct)
 
 
+_FAILED = ("id", "file", "library", "category", "group_name", "variant", "error")
+
+
+def failed(db_path: Path, *, limit: int | None = None) -> list[dict]:
+    """The rows that did not parse, by file name then key: each one's ``id``, ``file``, ``library``, ``category``,
+    ``group_name``, ``variant`` and ``error``, which says why."""
+    sql = f"SELECT {', '.join(_FAILED)} FROM beats WHERE error IS NOT NULL ORDER BY file, key"
+    if (rows := _checked(limit)) is not None:
+        sql += f" LIMIT {int(rows)}"
+    return _query(db_path, sql, [])
+
+
 def similar(db_path: Path, query: Iterable[Bar], *, limit: int | None = 50, exclude: str | None = None,
             voices: Iterable[int] | None = None, **filters: Unpack[Filters]) -> list[dict]:
     """Rows matching every filter, nearest ``query``'s `query_bars` first by `groove.distance` over ``voices``
@@ -200,7 +238,7 @@ def pattern_rhythm(db_path: Path, pattern_id: str) -> tuple[str, tuple[Bar, ...]
 def full_rows(db_path: Path, **filters: Unpack[Filters]) -> list[dict]:
     """Every column of the parsed rows with notes that `search` would match, in key order."""
     where, args = _where(**filters)
-    return _query(db_path, f"SELECT {', '.join(COLUMNS)} FROM beats WHERE {where} AND bars > 0 ORDER BY key", args)
+    return _query(db_path, f"SELECT {', '.join(COLUMNS)} FROM beats WHERE {where} ORDER BY key", args)
 
 
 def get(db_path: Path, pattern_id: str) -> dict:

@@ -83,9 +83,6 @@ class NoteMap:
         return tuple(sorted(n for n in self.notes if (self.term(n) or "").split()[:1] == [word]))
 
 
-DrumMap = NoteMap
-
-
 @cache
 def note_map(name: str) -> NoteMap:
     if name not in ALL_NAMES:

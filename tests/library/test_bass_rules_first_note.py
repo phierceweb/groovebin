@@ -81,7 +81,7 @@ def test_the_charts_reach_each_branch_and_each_option():
     """The first note in the chord after the rest, and in a keeper with and without each of ``on``, ``root_only`` and
     ``push``, and with ``mute``; in a keeper on a keeper's start and off it; in a keeper with a change touching the
     last, exactly an eighth and a 32nd before it, a tick nearer and a tick farther, under push and without it. Only a
-    first note before the change is counted."""
+    first note before the last keeper ends is counted: before the change, where the chart has one."""
     reached = Counter()
     for number in KEEPERS:
         spans, ppq, notes, on, options = notes_of(number)

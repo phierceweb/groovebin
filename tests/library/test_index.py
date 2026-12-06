@@ -1,9 +1,11 @@
 import json
 import os
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
+from doc_sentences import CHANGELOG_0_12_0, holds, section
 from smf_bytes import BARE, CSV_HEADER, EOT, FORMAT_1, TWO_BARS, csv_row, smf, write_csv
 
 from groovebin.events import Note
@@ -13,6 +15,11 @@ from groovebin.library.search import search
 
 TWO_BAR_NOTES = [Note(0, 120, 10, 36, 100, 64), Note(0, 60, 10, 42, 80), Note(480, 60, 10, 38, 90),
                  Note(1200, 60, 10, 42, 48), Note(1860, 40, 10, 36, 127)]
+
+
+def meta(db):
+    with closing(sqlite3.connect(db)) as con:
+        return dict(con.execute("SELECT name, value FROM meta"))
 
 
 def rows(db, where="1"):
@@ -50,7 +57,7 @@ def test_a_meter_change_after_bar_1_labels_the_row_with_bar_1s_meter(tmp_path):
 
 def test_a_csv_index_counts_rows_and_keeps_the_csvs_columns_and_the_parsed_file(csv_index):
     _source, db, counts = csv_index
-    assert counts == {"rows": 4, "parsed": 2, "failed": 1, "duplicates": 1, "chords": 0, "unread_chords": 0}
+    assert counts == {"rows": 4, "parsed": 2, "failed": 1, "empty": 0, "duplicates": 1, "chords": 0, "unread_chords": 0}
     a, b, c = rows(db)
     assert (a["ppq"], a["bars"], a["meter"], a["tempo"], a["is_beat"], a["is_fill"], a["role"], a["map"]) == \
            (240, 2, "4/4", 97.999985, 1, 0, "verse", "addictive-drums-2")
@@ -70,7 +77,7 @@ def test_a_folder_index_takes_labels_from_the_path_and_meter_and_tempo_from_the_
     (folder / "Swing 6-8 at 90bpm" / "Tom Fill.mid").write_bytes(BARE)
     (folder / "notes.txt").write_text("not midi")
     db = tmp_path / "folder.sqlite"
-    assert build(db, folder=folder, map_name="gm") == {"rows": 2, "parsed": 2, "failed": 0, "duplicates": 0, "chords": 0, "unread_chords": 0}
+    assert build(db, folder=folder, map_name="gm") == {"rows": 2, "parsed": 2, "failed": 0, "empty": 0, "duplicates": 0, "chords": 0, "unread_chords": 0}
     verse, fill = rows(db)
     assert (verse["file"], verse["group_name"], verse["variant"], verse["category"], verse["role"], verse["is_fill"],
             verse["is_beat"], verse["meter"], verse["tempo"], verse["map"], verse["source"]) == \
@@ -87,7 +94,7 @@ def test_a_row_that_does_not_parse_or_runs_out_of_range_is_a_failed_row_not_a_fa
     far = smf(0, 1, [(0, b"\xff\x58\x04\xff\x00\x18\x08"), (4_500_000, b"\x99\x24\x64"), (1, b"\x24\x00"), (0, EOT)])
     (folder / "far.mid").write_bytes(far)
     db = tmp_path / "odd.sqlite"
-    assert build(db, folder=folder, map_name="gm") == {"rows": 2, "parsed": 1, "failed": 1, "duplicates": 0, "chords": 0, "unread_chords": 0}
+    assert build(db, folder=folder, map_name="gm") == {"rows": 2, "parsed": 1, "failed": 1, "empty": 0, "duplicates": 0, "chords": 0, "unread_chords": 0}
     assert "past the index's 32-bit tick range" in rows(db, "file = 'far.mid'")[0]["error"]
     lines = [csv_row(f"{n}.mid", "G", n, "Rock", "4/4", "120", True, "0.5", "0.5", TWO_BARS) for n in ("ok", "inf", "big")]
     lines[1][CSV_HEADER.index("HH_Type")], lines[2][CSV_HEADER.index("KK_Vel")] = "inf", "1e30"
@@ -97,6 +104,27 @@ def test_a_row_that_does_not_parse_or_runs_out_of_range_is_a_failed_row_not_a_fa
     assert (errors["ok.mid"], errors["inf.mid"][:14], errors["big.mid"][:13]) == (None, "HH_Type 'inf':", "KK_Vel '1e30'")
 
 
+def test_a_pattern_with_no_notes_counts_as_empty_and_the_index_keeps_its_sources_resolved_path_and_its_map(tmp_path):
+    """A track that ends two bars in with no note and a track holding only its end count as ``empty`` and stay in
+    ``parsed``; a failed row and a duplicate do not count. ``meta`` keeps the folder's or the CSV's resolved path, and
+    the map, ``''`` for none."""
+    folder = tmp_path / "lib"
+    folder.mkdir()
+    silent, ended = smf(0, 480, [(1920, EOT)]), smf(0, 480, [(0, EOT)])
+    for name, data in (("a.mid", TWO_BARS), ("silent.mid", silent), ("ended.mid", ended), ("x.mid", b"no")):
+        (folder / name).write_bytes(data)
+    db = tmp_path / "x.sqlite"
+    assert build(db, folder=tmp_path / "lib" / ".." / "lib", map_name="gm") == {
+        "rows": 4, "parsed": 3, "failed": 1, "empty": 2, "duplicates": 0, "chords": 0, "unread_chords": 0}
+    assert meta(db) == {"schema": "5", "source": "folder", "path": str(folder.resolve()), "map": "gm"}
+    lines = [csv_row(f"{name}.mid", "G", name, "Rock", "4/4", "120", True, "0.5", "0.5", data)
+             for name, data in (("s", silent), ("s", silent), ("bad", "4D546864"), ("bar", BARE))]
+    source = write_csv(tmp_path / "c" / "MidiDb.csv", lines)
+    assert build(db, csv_path=tmp_path / "c" / ".." / "c" / "MidiDb.csv", map_name=None) == {
+        "rows": 4, "parsed": 2, "failed": 1, "empty": 1, "duplicates": 1, "chords": 0, "unread_chords": 0}
+    assert meta(db) == {"schema": "5", "source": "csv", "path": str(source.resolve()), "map": ""}
+
+
 def test_a_csv_meter_in_other_digits_is_no_hint(tmp_path):
     lines = [csv_row("a.mid", "G", "Verse", "Rock", meter, "120", True, "0.5", "0.5", TWO_BARS)
              for meter in ("²/4", "٣/٤")]
@@ -104,6 +132,20 @@ def test_a_csv_meter_in_other_digits_is_no_hint(tmp_path):
     db = tmp_path / "digits.sqlite"
     assert build(db, csv_path=write_csv(tmp_path / "d" / "MidiDb.csv", lines), map_name="gm")["parsed"] == 2
     assert [json.loads(r["meters"]) for r in rows(db)] == [[[0, 4, 4]], [[0, 4, 4]]]
+
+
+def test_a_csv_meter_with_a_space_str_strip_takes_off_beside_its_slash_is_that_meter(tmp_path):
+    """Two of the separators Python's ``int`` refuses, then whitespace that is not ASCII on each side of the ``/``:
+    the cell's own ends are stripped before the meter is read, so only a space inside it reaches the meter's strip."""
+    lines = [csv_row(f"{k}.mid", "G", "Verse", "Rock", meter, "120", True, "0.5", "0.5", BARE)
+             for k, meter in enumerate(("3\x1c/4", "6/\x1f8", "5\xa0/4", "7\x85/8", "6/\u30008"))]
+    db = tmp_path / "spaces.sqlite"
+    assert build(db, csv_path=write_csv(tmp_path / "s" / "MidiDb.csv", lines), map_name="gm")["parsed"] == 5
+    assert [json.loads(r["meters"]) for r in rows(db)] == [[[0, 3, 4]], [[0, 6, 8]], [[0, 5, 4]], [[0, 7, 8]],
+                                                           [[0, 6, 8]]]
+    assert holds(section(*CHANGELOG_0_12_0), (
+        "A `MidiDb.csv` meter with whitespace that is not ASCII between a number and its `/`, a no-break space among "
+        "them, is read as with an ASCII space there, where it was left unread."))
 
 
 def test_a_rebuild_is_identical_and_a_failed_build_keeps_the_old_index(csv_index, tmp_path):
@@ -142,6 +184,26 @@ def test_build_refusals(tmp_path):
         build(tmp_path / "x.sqlite", folder=tmp_path / "missing", map_name="gm")
     with pytest.raises(ValueError, match="no note map 'sd3'"):
         build(tmp_path / "x.sqlite", folder=tmp_path, map_name="sd3")
+
+
+@pytest.mark.parametrize(("source", "map_name", "target", "said"), [
+    ({}, "sd3", "plain", "index one source"),
+    ({"folder": "gone"}, "sd3", "plain", "no note map 'sd3'"),
+    ({"folder": "gone"}, "gm", "plain", "no folder at "),
+    ({"csv_path": "gone.csv"}, "gm", "plain", "no CSV file at "),
+    ({"csv_path": "MidiDb.csv"}, "gm", "MidiDb.csv", "is the CSV it reads"),
+    ({"folder": "lib"}, "gm", "lib/plain", "is inside the folder it reads"),
+], ids=["no source before a map that does not exist", "the map before a source that is not there",
+        "a folder that is not there before a target that is no index", "so a CSV",
+        "the CSV as its target before a target that is no index", "a target inside the folder before one that is no index"])
+def test_of_two_refusals_one_input_reaches_build_gives_the_earlier(tmp_path, source, map_name, target, said):
+    """Each target named is a file that is no index: the last refusal, which each case also reaches."""
+    (tmp_path / "lib").mkdir()
+    for name in ("plain", "lib/plain", "MidiDb.csv"):
+        (tmp_path / name).write_text("keep")
+    with pytest.raises((ValueError, OSError)) as caught:
+        build(tmp_path / target, map_name=map_name, **{k: tmp_path / v for k, v in source.items()})
+    assert said in str(caught.value) and "exists and is not a pattern library index" not in str(caught.value)
 
 
 def test_a_csv_with_a_byte_order_mark_reads(tmp_path):
@@ -190,7 +252,7 @@ def test_a_file_that_cannot_be_opened_is_a_failed_row_not_a_failed_build(tmp_pat
 
     monkeypatch.setattr(Path, "read_bytes", read_bytes)
     db = tmp_path / "locked.sqlite"
-    assert build(db, folder=folder, map_name="gm") == {"rows": 2, "parsed": 1, "failed": 1, "duplicates": 0, "chords": 0, "unread_chords": 0}
+    assert build(db, folder=folder, map_name="gm") == {"rows": 2, "parsed": 1, "failed": 1, "empty": 0, "duplicates": 0, "chords": 0, "unread_chords": 0}
     assert rows(db, "file = 'locked.mid'")[0]["error"] == "not read: Permission denied"
 
 
@@ -210,7 +272,7 @@ def test_a_subfolder_that_cannot_be_listed_is_a_failed_row_and_an_unlistable_fol
     finally:
         folder.chmod(0o755)
         (folder / "locked").chmod(0o755)
-    assert counts == {"rows": 2, "parsed": 1, "failed": 1, "duplicates": 0, "chords": 0, "unread_chords": 0}
+    assert counts == {"rows": 2, "parsed": 1, "failed": 1, "empty": 0, "duplicates": 0, "chords": 0, "unread_chords": 0}
     assert rows(db, "file = 'locked'")[0]["error"] == "not listed: Permission denied"
     assert [r["file"] for r in search(db, limit=None)] == ["a.mid"]
     assert not (tmp_path / "root.sqlite").exists()

@@ -3,7 +3,8 @@
 from pathlib import Path
 
 import pytest
-from bass_cli_fixture import BAR, METER, TEMPO, drums, run
+from bass_cli_fixture import METER, chords_index, drums, run
+from doc_sentences import CHANGELOG_0_12_0, holds, section
 
 from groovebin.events import Note
 from groovebin.midi import write
@@ -25,7 +26,7 @@ def test_a_drum_file_under_8_ticks_a_quarter_note_is_refused_by_name_and_a_roots
 
 @pytest.mark.parametrize(("extra", "message"), [
     (("--chords", "Am", "--mute"), "--mute needs --map ezbass"),
-    (("--chords", "Am", "--low", "E2", "--high", "G2"), "at least an octave"),
+    (("--chords", "Am", "--low", "E2", "--high", "G2"), "a register holds 12 notes or more"),
     (("--chords", "Am", "--approach", "150"), "--approach 150: 0 to 100"),
     ((), "--chords or --roots-from"),
     (("--chords", "Am", "--roots-from", "x.mid"), "--chords or --roots-from, not both"),
@@ -39,7 +40,9 @@ def test_a_drum_file_under_8_ticks_a_quarter_note_is_refused_by_name_and_a_roots
     (("--chords", "| Am - | F |", "--approach", "50"), "approach notes are not written"),
     (("--chords", "| Am | F - |", "--approach", "50"), "approach notes are not written"),
     (("--chords", "| Am | F |", "--root-only", "--approach", "50"), "approach notes are not written"),
-    (("--chords", "| " + " ".join(["Am", "F"] * 16) + " |"), "chords at ticks 0 and 120: chords start more than a 32nd"),
+    (("--chords", "| " + " ".join(["Am", "F"] * 16) + " |"),
+     "groovebin: a chord in bar 1 starts a 32nd note or less before the next: chords start more than a 32nd note apart\n"),
+    (("--chords", "| Am | " + " ".join(["Am", "F"] * 16) + " |"), "groovebin: a chord in bar 2 starts a 32nd note"),
 ])
 def test_refusals(tmp_path, capsys, extra, message):
     rc, _text, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid"), "--drum-map", "gm", *extra,
@@ -59,7 +62,7 @@ def test_refusals(tmp_path, capsys, extra, message):
 ])
 def test_the_commands_own_refusals_come_before_the_drum_files_ppq_where_its_ticks_hold_the_chart(tmp_path, capsys, ppq,
                                                                                               extra, message):
-    """The rules' own refusals, a register narrower than an octave among them, come after it; where the ticks cannot
+    """The rules' own refusals, a register of fewer than 12 notes among them, come after it; where the ticks cannot
     hold a chart bar, the PPQ is refused in the chart's place (below)."""
     rc, _text, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid", ppq=ppq), "--drum-map", "gm", *extra,
                          "-o", tmp_path / "x.mid")
@@ -73,14 +76,15 @@ COARSE = " a quarter note: bass by rules needs 8 or more, a tick to a 32nd\n"
 @pytest.mark.parametrize(("ppq", "extra", "message"), [
     (4, ("--chords", "Am", "--low", "E2", "--high", "G2"), "groovebin: d.mid has 4 ticks" + COARSE),
     (960, ("--chords", "Am", "--low", "E2", "--high", "G2"),
-     "groovebin: a register of 40-43: a register spans at least an octave\n"),
+     "groovebin: a register of 40-43: a register holds 12 notes or more\n"),
     (1, ("--chords", DENSE), "groovebin: d.mid has 1 tick" + COARSE),
     (2, ("--chords", DENSE), "groovebin: d.mid has 2 ticks" + COARSE),
     (4, ("--chords", DENSE), "groovebin: d.mid has 4 ticks" + COARSE),
     (7, ("--chords", DENSE), "groovebin: d.mid has 7 ticks" + COARSE),
     (8, ("--chords", DENSE.replace(" |", " Am |")),
      "groovebin: bar 1 of the chart holds 33 chords in 32 ticks: each needs a tick at least\n"),
-    (960, ("--chords", DENSE), "groovebin: chords at ticks 0 and 120: chords start more than a 32nd note apart\n"),
+    (960, ("--chords", DENSE),
+     "groovebin: a chord in bar 1 starts a 32nd note or less before the next: chords start more than a 32nd note apart\n"),
     (4, ("--chords", DENSE, "--library", "none.sqlite"),
      "groovebin: bar 1 of the chart holds 32 chords in 16 ticks: each needs a tick at least\n"),
 ])
@@ -114,15 +118,33 @@ def test_a_chart_with_no_chord_over_the_drums_is_refused_by_name(tmp_path, capsy
     assert err == "groovebin: the chart holds only rests over the 2 bar(s) of drums: a bassline needs a chord\n"
 
 
+REGISTER_ROW = ("| `--low NOTE`, `--high NOTE` | the register, 12 notes or more, as note names with C4 = 60 (default E1 "
+                "to D3); with a bass map it starts above the map's keyswitches |")
+REGISTER_CHANGE = ("`bass`, `library.bass_rules.bass_line` and `library.bass_picker.lay` refuse a register of fewer "
+                   "than 12 notes, or upside down, saying \"a register holds 12 notes or more\", in place of \"a "
+                   "register spans at least an octave\".")
+
+
+@pytest.mark.parametrize("library", [False, True], ids=["by rules", "from a library"])
+@pytest.mark.parametrize(("low", "high", "refused"), [("E2", "D#3", False), ("E2", "D3", True), ("E3", "E2", True)])
+def test_a_register_of_fewer_than_12_notes_is_refused_on_both_paths(tmp_path, capsys, library, low, high, refused):
+    """E2 to D#3 holds 12 notes, E2 to D3 holds 11, E3 to E2 none."""
+    index = chords_index(tmp_path) if library else None
+    capsys.readouterr()
+    rc, _text, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid"), "--drum-map", "gm", "--chords", "Am",
+                         "--low", low, "--high", high, *(("--library", index) if index else ()),
+                         "--seed", 1, "-o", tmp_path / "bass.mid")
+    reg = {"E2": 40, "D#3": 51, "D3": 50, "E3": 52}
+    assert (rc, err) == ((1, f"groovebin: a register of {reg[low]}-{reg[high]}: a register holds 12 notes or more\n")
+                         if refused else (0, ""))
+
+
+def test_the_usage_page_and_the_changelog_say_a_register_holds_12_notes_or_more():
+    assert REGISTER_ROW in section("docs/usage.md", "### groovebin bass\n")
+    assert holds(section(*CHANGELOG_0_12_0), REGISTER_CHANGE)
+
+
 def test_the_changelog_says_the_rules_refuse_a_chart_of_rests_first_as_the_test_above_checks():
     text = " ".join((Path(__file__).parents[1] / "CHANGELOG.md").read_text().split())
     assert ("`bass --chords` by rules, with only rests over the drums and `--approach` above 0, is refused as a chart "
             "of rests, not for its approach rate.") in text
-
-
-def test_a_roots_file_with_no_note_over_the_drums_is_not_called_a_chart_of_rests(tmp_path, capsys):
-    late = tmp_path / "late.mid"
-    late.write_bytes(write(Song(960, 0, (Part(960, (Note(4 * BAR, 480, 1, 33, 100),), (TEMPO, METER)),))))
-    rc, text, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid"), "--drum-map", "gm",
-                        "--roots-from", late, "-o", tmp_path / "bass.mid")
-    assert (rc, text, err) == (1, "", "groovebin: a bassline needs chords: no chords given\n")

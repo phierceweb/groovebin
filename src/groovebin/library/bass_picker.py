@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import cast
 
 from ..events import Event, Note
-from ..harmony import Chord, Span, parse_chord, revoice
+from ..harmony import Chord, Span, into_register, parse_chord, refuse_narrow, revoice
 from ..maps import note_map
 from ..timing import MeterMap
 from .groove import Bar, bar_distance
@@ -125,14 +125,6 @@ def _chase(events: tuple[Event, ...], before: int) -> tuple[Event, ...]:
     return tuple(last[key] for key in REST if key in last)
 
 
-def _fold(pitch: int, register: tuple[int, int]) -> int:
-    while pitch < register[0]:
-        pitch += 12
-    while pitch > register[1]:
-        pitch -= 12
-    return pitch
-
-
 def _event(e: Event, tick: int, key: int | None) -> Event:
     data = bytes([e.data[0] & 0xF0 | CHANNEL - 1, *(e.data[1:] if key is None else (key, *e.data[2:]))])
     return Event(tick, data)
@@ -146,8 +138,7 @@ def lay(picks: list[BassPick], spans: list[Span], meters: MeterMap, ppq: int, re
     pitch of the note it touches. A note played early takes the chord at its bar's line. A pick not followed by the
     next bar of its own groove ends its notes by the next pick's first played note; a note before the first line is
     held there."""
-    if register[1] - register[0] < 11:
-        raise ValueError(f"a register of {register[0]}-{register[1]}: a register spans at least an octave")
+    refuse_narrow(register)
     kit, notes, events, state = note_map(map_name), [], [], dict(REST)
     lines = [meters.bar_line(bar) for bar in range(1, len(picks) + 1)]
     firsts = [min((line + n.tick * ppq // PPQ for n in pick.bar.notes if not kit.is_keyswitch(n.pitch)), default=None)
@@ -170,7 +161,7 @@ def lay(picks: list[BassPick], spans: list[Span], meters: MeterMap, ppq: int, re
             if not kit.is_keyswitch(n.pitch):
                 source = next((c for s, e, c in pick.bar.chords if s <= n.tick < e), pick.bar.chords[0][2])
                 target = next((s.chord for s in spans if s.start <= max(tick, line) < s.end), spans[-1].chord)
-                pitch = _fold(revoice(n.pitch, source, target), register)
+                pitch = into_register(revoice(n.pitch, source, target), register)
             moved[n] = pitch
             notes.append(replace(n, tick=tick, length=length, pitch=pitch, channel=CHANNEL))
         for e in pick.bar.events:

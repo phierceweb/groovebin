@@ -9,6 +9,8 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 
+from .._given import given
+from ..harmony import NOTE_NAMES
 from ..maps import NAMES
 from ..timing import MeterMap
 from .groove import FEATURES
@@ -17,8 +19,6 @@ from .blobs import unpack_notes
 from .index import PPQ
 
 FEEL = (*FEATURES, "accent")
-
-NOTE_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
 
 def note_name(pitch: int) -> str:
@@ -80,12 +80,18 @@ def piano_roll(row: dict) -> list[str]:
     return [f"{note_name(p):>4s} " + _with_bars(grid[p], starts) for p in sorted(grid, reverse=True)]
 
 
+def not_parsed(row: dict) -> str:
+    """A row that did not parse: its file, ``''`` where it has no name, and why."""
+    return f"{given(row['file']) or repr(row['file'])}: not parsed ({row['error']})"
+
+
 def show(row: dict, label: Callable[[int], str | None] | None = None) -> str:
     if row["error"]:
-        return f"{row['id']}  {row['file']}: not parsed ({row['error']})"
-    title = " / ".join(str(row[c]) for c in ("library", "category", "group_name", "variant") if row[c])
+        return f"{row['id']}  {not_parsed(row)}"
+    title = " / ".join(given(row[c]) for c in ("library", "category", "group_name", "variant") if row[c])
     tempo = f"{row['tempo']:g} bpm" if row["tempo"] is not None else "no tempo"
-    head = f"{row['id']}  {title or row['file']}  {row['meter'] or '?'}  {tempo}  {row['bars']} bar(s)"
+    meter = given(row["meter"]) if row["meter"] else "?"
+    head = f"{row['id']}  {title or given(row['file'])}  {meter}  {tempo}  {row['bars']} bar(s)"
     body = lanes(row, label) if row.get("map") in NAMES or label else piano_roll(row)
     return "\n".join([head, *feel(row), *accents(row), *harmony(row), *body])
 

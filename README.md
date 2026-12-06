@@ -51,6 +51,7 @@ Needs Python 3.12 or newer.
 
 Usage: [docs/usage.md](https://github.com/phierceweb/groovebin/blob/main/docs/usage.md).
 Python API: [docs/api.md](https://github.com/phierceweb/groovebin/blob/main/docs/api.md).
+Cookbook: [docs/cookbook.md](https://github.com/phierceweb/groovebin/blob/main/docs/cookbook.md).
 Changes: [CHANGELOG.md](https://github.com/phierceweb/groovebin/blob/main/CHANGELOG.md).
 
 ## Develop

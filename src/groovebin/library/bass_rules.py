@@ -10,10 +10,9 @@ from itertools import pairwise
 from typing import cast
 
 from ..events import Note
-from ..harmony import Chord, Span
+from ..harmony import Span, refuse_narrow
+from .bass_tones import APPROACHES, approach, degree, nearest
 
-DEGREES = {"root": 54.3, "fifth": 12.8, "third": 7.0, "seventh": 6.5}
-APPROACHES = {-1: 13.1, 2: 11.4, 1: 11.3, -2: 8.0, 7: 15.0}
 APPROACH_RATE = 0.588
 REGISTER = (28, 50)
 CHANNEL = 1
@@ -22,6 +21,22 @@ APPROACH_SHARE = 0.8
 MUTE_LENGTH = 10
 MIN_PPQ = 8
 NO_APPROACH = "approach notes are not written with a push, roots only or a rest in the chart: give an approach rate of 0"
+
+
+class TooFewTicks(ValueError):
+    """Drums at a PPQ under `MIN_PPQ`, which the rules cannot place a 32nd in; a caller holding the file can name it."""
+
+
+class CloseChords(ValueError):
+    """Chords starting at ticks ``first`` and ``second``, a 32nd note or less apart; a caller with a meter map can name
+    the bar."""
+
+    def __init__(self, first: int, second: int) -> None:
+        super().__init__(f"chords at ticks {first} and {second}: chords start more than a 32nd note apart")
+        self.first, self.second = first, second
+
+    def __reduce__(self) -> tuple[type[CloseChords], tuple[int, int]]:
+        return CloseChords, (self.first, self.second)
 
 
 @dataclass(frozen=True)
@@ -34,30 +49,6 @@ class BassLine:
     mutes: int
     on_snares: int | None = None
     pushes: int | None = None
-
-
-def _degree(chord: Chord, rng: random.Random) -> int:
-    targets = {"root": chord.root, "fifth": chord.fifth, "third": chord.third, "seventh": chord.seventh}
-    kind = rng.choices(list(DEGREES), weights=list(DEGREES.values()))[0]
-    target = targets[kind]
-    return chord.root if target is None else target
-
-
-def _approach(target: int, step: int, previous: int, register: tuple[int, int]) -> int | None:
-    """``step`` from ``target``, the fifth (7) a fourth below or a fifth above it, on the side nearer ``previous``
-    (on a tie, the lower of the sides inside ``register``); None where that is outside ``register``."""
-    def outside(p: int) -> bool:
-        return not register[0] <= p <= register[1]
-
-    sides = (target - 5, target + 7) if step == 7 else (target + step,)
-    pitch = min(sides, key=lambda p: (abs(p - previous), outside(p), p))
-    return None if outside(pitch) else pitch
-
-
-def _nearest(pc: int, previous: int | None, register: tuple[int, int]) -> int:
-    """The pitch of ``pc`` inside ``register`` nearest the note before it — the first a third of the way up."""
-    aim = register[0] + (register[1] - register[0]) // 3 if previous is None else previous
-    return min((p for p in range(register[0], register[1] + 1) if p % 12 == pc), key=lambda p: (abs(p - aim), p))
 
 
 def bass_line(kicks: list[tuple[int, int]], snares: list[int], spans: list[Span], ppq: int, *, seed: int,
@@ -87,6 +78,38 @@ def bass_line(kicks: list[tuple[int, int]], snares: list[int], spans: list[Span]
     within a 32nd of it. Keyswitches are not notes in these rules: none is the note before another or the next note, and
     each ends by the next keyswitch, the next rest or the end of the last chord. ``mute`` is refused with
     ``snare_hits``. The same inputs and seed give the same line."""
+    spans, approach = _checked(spans, seed=seed, ppq=ppq, register=register, approach=approach, push=push,
+                               root_only=root_only, mute=mute, snare_hits=snare_hits)
+    rng, window = random.Random(seed), ppq // 8
+    ends, begins = _runs(spans)
+    changes = [s for i, s in enumerate(spans) if i == 0 or s.chord.lowest != spans[i - 1].chord.lowest]
+    onsets, starts = _on_changes(_onsets(kicks, snare_hits, spans=spans, window=window), spans, changes=changes,
+                                 window=window)
+    planned = _pitch_classes(onsets, starts, spans=spans, window=window, rng=rng, root_only=root_only)
+    pushed: int | None = None
+    if push:
+        planned, pushed = _pushed(planned, changes, onsets=onsets, starts=starts, begins=begins, spans=spans, ppq=ppq)
+    leads = _leads(planned, changes, rng=rng, approach=approach, ppq=ppq)
+    placed, approaches = _octaves(planned, leads, register=register, window=window)
+    notes = _held(placed, spans, ends=ends, window=window, ppq=ppq)
+    mutes = _mutes(snares, spans, notes=notes, window=window)
+    if mute is not None:
+        notes += _mute_notes(mutes, mute, spans=spans, ends=ends, window=window)
+    sources = [source for _v, source in onsets.values()]
+    return BassLine(tuple(sorted(notes, key=lambda n: (n.tick, n.pitch))), sources.count("kick"), len(changes) - 1,
+                    approaches, len(mutes) if mute is not None else 0,
+                    sources.count("snare") if snare_hits is not None else None, pushed)
+
+
+def too_few_ticks(ppq: int) -> TooFewTicks:
+    """The refusal of drums at ``ppq``, under `MIN_PPQ`, naming it."""
+    return TooFewTicks(f"a PPQ of {ppq}: the rules need {MIN_PPQ} ticks a quarter note or more, a tick to a 32nd")
+
+
+def _checked(spans: list[Span], *, seed: int, ppq: int, register: tuple[int, int], approach: float | None,
+             push: bool, root_only: bool, mute: int | None,
+             snare_hits: list[tuple[int, int]] | None) -> tuple[list[Span], float]:
+    """``spans`` by start and the approach rate, after `bass_line`'s refusals in its order."""
     if not spans:
         raise ValueError("a bassline needs chords: no chords given")
     spans = sorted(spans, key=lambda s: s.start)
@@ -100,9 +123,8 @@ def bass_line(kicks: list[tuple[int, int]], snares: list[int], spans: list[Span]
     if seed < 0:
         raise ValueError(f"seed {seed}: a seed is 0 or more")
     if ppq < MIN_PPQ:
-        raise ValueError(f"a PPQ of {ppq}: the rules need {MIN_PPQ} ticks a quarter note or more, a tick to a 32nd")
-    if register[1] - register[0] < 11:
-        raise ValueError(f"a register of {register[0]}-{register[1]}: a register spans at least an octave")
+        raise too_few_ticks(ppq)
+    refuse_narrow(register)
     rests = spans[0].start != 0 or any(before.end != s.start for before, s in pairwise(spans))
     apart = push or root_only or rests
     if approach is None:
@@ -113,31 +135,49 @@ def bass_line(kicks: list[tuple[int, int]], snares: list[int], spans: list[Span]
         raise ValueError(NO_APPROACH)
     if mute is not None and snare_hits is not None:
         raise ValueError("mute and snare_hits do not go together")
-    rng, window, end = random.Random(seed), ppq // 8, spans[-1].end
-    close = next(((a, b) for a, b in pairwise(spans) if b.start - a.start <= window), None)
+    close = next(((a, b) for a, b in pairwise(spans) if b.start - a.start <= ppq // 8), None)
     if close:
-        raise ValueError(f"chords at ticks {close[0].start} and {close[1].start}: chords start more than a 32nd note apart")
+        raise CloseChords(close[0].start, close[1].start)
+    return spans, approach
 
-    def at(tick: int) -> Span | None:
-        """The chord span ``tick`` plays in: its own, or the one starting within a 32nd after it."""
-        return next((s for s in spans if s.start <= tick < s.end), None) or next(
-            (s for s in spans if 0 < s.start - tick <= window), None)
 
-    runs: dict[int, int] = {}
+def _chord_at(spans: list[Span], window: int, tick: int) -> Span | None:
+    """The chord span ``tick`` plays in: its own, or the one starting within a 32nd (``window``) after it."""
+    return next((s for s in spans if s.start <= tick < s.end), None) or next(
+        (s for s in spans if 0 < s.start - tick <= window), None)
+
+
+def _runs(spans: list[Span]) -> tuple[dict[int, int], dict[int, int]]:
+    """For each chord's start, the end and the start of the chords it is one of with no rest between."""
+    ends: dict[int, int] = {}
     begins: dict[int, int] = {}
     for s in reversed(spans):
-        runs[s.start] = runs.get(s.end, s.end)
-    for before, s in zip([None, *spans], spans, strict=False):
+        ends[s.start] = ends.get(s.end, s.end)
+    for before, s in zip([None, *spans[:-1]], spans, strict=True):
         begins[s.start] = begins[before.start] if before and before.end == s.start else s.start
-    changes = [s for i, s in enumerate(spans) if i == 0 or s.chord.lowest != spans[i - 1].chord.lowest]
+    return ends, begins
+
+
+def _onsets(kicks: list[tuple[int, int]], snare_hits: list[tuple[int, int]] | None, *, spans: list[Span],
+            window: int) -> dict[int, tuple[int, str | None]]:
+    """Each stroke that plays in a chord, kicks first and each in time, unless one kept already is within a 32nd of
+    it: its velocity and the voice it came from."""
     onsets: dict[int, tuple[int, str | None]] = {}
     for source, strokes in (("kick", kicks), ("snare", snare_hits or ())):
         for tick, velocity in sorted(strokes):
-            if at(tick) is not None and not any(abs(tick - t) <= window for t in onsets):
+            if _chord_at(spans, window, tick) is not None and not any(abs(tick - t) <= window for t in onsets):
                 onsets[tick] = (velocity, source)
+    return onsets
+
+
+def _on_changes(strokes: dict[int, tuple[int, str | None]], spans: list[Span], *, changes: list[Span],
+                window: int) -> tuple[dict[int, tuple[int, str | None]], set[int]]:
+    """The onsets with a note on each change, a stroke within a 32nd of it moved there, and a stroke near a chord
+    after a rest moved to its start; and the first note of each of those chords, which plays its bass note."""
+    onsets = dict(strokes)
     after_rest = {s.start for before, s in pairwise(spans) if before.end != s.start} | ({spans[0].start} - {0})
     starts, changed = set(), {s.start for s in changes}
-    for s in spans:
+    for i, s in enumerate(spans):
         if s.start not in changed and s.start not in after_rest:
             continue
         # a stroke in the rest after this chord is the next chord's
@@ -145,28 +185,50 @@ def bass_line(kicks: list[tuple[int, int]], snares: list[int], spans: list[Span]
         if near or s.start not in after_rest:
             onsets[s.start] = near[0] if near else (CHANGE_VELOCITY, None)
         held = s.end
-        for b in spans[spans.index(s) + 1:]:
+        for b in spans[i + 1:]:
             if b.start != held or b.chord.lowest != s.chord.lowest:
                 break
             held = b.end
         starts.add(s.start if s.start in onsets else min((t for t in onsets if s.start <= t < held), default=s.start))
+    return onsets, starts
+
+
+def _pitch_classes(onsets: dict[int, tuple[int, str | None]], starts: set[int], *, spans: list[Span], window: int,
+                   rng: random.Random, root_only: bool) -> list[tuple[int, int, int]]:
+    """Each onset's ``(tick, pitch class, velocity)``: the bass note on ``starts`` and with ``root_only``, else a
+    chord tone drawn by rate."""
     planned: list[tuple[int, int, int]] = []
     for tick in sorted(onsets):
-        span = cast(Span, at(tick))   # every onset is inside a chord
-        pc = span.chord.lowest if tick in starts or root_only else _degree(span.chord, rng)
+        chord = cast(Span, _chord_at(spans, window, tick)).chord   # every onset is inside a chord
+        pc = chord.lowest if tick in starts or root_only else degree(chord, rng)
         planned.append((tick, pc, onsets[tick][0]))
+    return planned
+
+
+def _pushed(planned: list[tuple[int, int, int]], changes: list[Span], *, onsets: dict[int, tuple[int, str | None]],
+            starts: set[int], begins: dict[int, int], spans: list[Span],
+            ppq: int) -> tuple[list[tuple[int, int, int]], int]:
+    """``planned`` with each note in the eighth before a change, or a 32nd ahead of it, on the new bass note, and a
+    change's own note dropped where one was pushed onto it; and how many notes changed pitch class."""
+    window = ppq // 8
     moved: set[int] = set()
     pushed = 0
-    for s in changes[1:] if push else ():
+    for s in changes[1:]:
         hit = [i for i, (tick, _pc, _v) in enumerate(planned)
                if s.start - ppq // 2 - window <= tick < s.start and tick not in starts and tick not in moved
-               and begins[cast(Span, at(tick)).start] == begins[s.start]]
+               and begins[cast(Span, _chord_at(spans, window, tick)).start] == begins[s.start]]
         pushed += sum(1 for i in hit if planned[i][1] != s.chord.lowest)
-        for i in hit:
-            planned[i] = (planned[i][0], s.chord.lowest, planned[i][2])
+        planned = [(tick, s.chord.lowest, v) if i in hit else (tick, pc, v) for i, (tick, pc, v) in enumerate(planned)]
         moved.update(planned[i][0] for i in hit)
         if hit and s.start in onsets and onsets[s.start][1] is None:
             planned = [p for p in planned if p[0] != s.start]
+    return planned, pushed
+
+
+def _leads(planned: list[tuple[int, int, int]], changes: list[Span], *, rng: random.Random, approach: float,
+           ppq: int) -> dict[int, tuple[int, int, int]]:
+    """For each change drawn at rate ``approach`` with no note starting in the two sixteenths before it: the approach
+    note's tick, its interval drawn from ``APPROACHES`` and its velocity, by the change's tick."""
     leads: dict[int, tuple[int, int, int]] = {}
     for s in changes[1:]:
         lead = ppq // 4 * rng.choice((1, 2))
@@ -175,31 +237,46 @@ def bass_line(kicks: list[tuple[int, int]], snares: list[int], spans: list[Span]
         step = rng.choices(list(APPROACHES), weights=list(APPROACHES.values()))[0]
         prior = max((t, v) for t, _pc, v in planned if t < s.start)[1]
         leads[s.start] = (s.start - lead, step, round(prior * APPROACH_SHARE))
-    planned.sort()
+    return leads
+
+
+def _octaves(planned: list[tuple[int, int, int]], leads: dict[int, tuple[int, int, int]], *,
+             register: tuple[int, int], window: int) -> tuple[list[tuple[int, int, int]], int]:
+    """``(tick, pitch, velocity)`` in time, each note in the octave nearest the one before, with the approach notes
+    that fit; and how many did."""
     placed: list[tuple[int, int, int]] = []
     previous, approaches = None, 0
-    for tick, pc, velocity in planned:
-        pitch = _nearest(pc, previous, register)
+    for tick, pc, velocity in sorted(planned):
+        pitch = nearest(pc, previous, register)
         if tick in leads:
             at_tick, step, soft = leads[tick]
-            lead_pitch = _approach(pitch, step, cast(int, previous), register)   # the first chord's note comes first
+            lead_pitch = approach(pitch, step, cast(int, previous), register)   # the first chord's note comes first
             if lead_pitch is not None and at_tick - placed[-1][0] > window:
                 placed.append((at_tick, lead_pitch, soft))
                 approaches += 1
         placed.append((tick, pitch, velocity))
         previous = pitch
+    return placed, approaches
+
+
+def _held(placed: list[tuple[int, int, int]], spans: list[Span], *, ends: dict[int, int], window: int,
+          ppq: int) -> list[Note]:
+    """Each note held to the next, a rest or the end of the last chord, two quarter notes at most."""
     notes = []
     for i, (tick, pitch, velocity) in enumerate(placed):
-        following = placed[i + 1][0] if i + 1 < len(placed) else end
-        length = min(following - tick, 2 * ppq, max(runs[cast(Span, at(tick)).start] - tick, 1))
+        following = placed[i + 1][0] if i + 1 < len(placed) else spans[-1].end
+        length = min(following - tick, 2 * ppq, max(ends[cast(Span, _chord_at(spans, window, tick)).start] - tick, 1))
         notes.append(Note(tick, length, CHANNEL, pitch, min(max(velocity, 1), 127)))
-    mutes = [t for t in sorted(set(snares)) if any(s.start <= t < s.end for s in spans)
-             and not any(abs(t - n.tick) <= window for n in notes)]
-    if mute is not None:
-        next_mute = dict(pairwise(mutes))
-        notes += [Note(t, min(MUTE_LENGTH, runs[cast(Span, at(t)).start] - t, next_mute.get(t, t + MUTE_LENGTH) - t),
-                       CHANNEL, mute, CHANGE_VELOCITY) for t in mutes]
-    sources = [source for _v, source in onsets.values()]
-    return BassLine(tuple(sorted(notes, key=lambda n: (n.tick, n.pitch))), sources.count("kick"), len(changes) - 1,
-                    approaches, len(mutes) if mute is not None else 0,
-                    sources.count("snare") if snare_hits is not None else None, pushed if push else None)
+    return notes
+
+
+def _mutes(snares: list[int], spans: list[Span], *, notes: list[Note], window: int) -> list[int]:
+    """The snares inside the chords with no note of the line starting within a 32nd."""
+    return [t for t in sorted(set(snares)) if any(s.start <= t < s.end for s in spans)
+            and not any(abs(t - n.tick) <= window for n in notes)]
+
+
+def _mute_notes(mutes: list[int], mute: int, *, spans: list[Span], ends: dict[int, int], window: int) -> list[Note]:
+    next_mute = dict(pairwise(mutes))
+    return [Note(t, min(MUTE_LENGTH, ends[cast(Span, _chord_at(spans, window, t)).start] - t,
+                        next_mute.get(t, t + MUTE_LENGTH) - t), CHANNEL, mute, CHANGE_VELOCITY) for t in mutes]

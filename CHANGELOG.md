@@ -3,6 +3,74 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [0.12.0] — 2026-12-06
+
+### Added
+- `transforms.parse_steps`, `apply_steps` and `transform_song`: `transform`'s steps as library calls, over one
+  Part or a song's tracks, with the steps `OpsStep` and `PresetStep` (a `Step` is either), the results `Stepped`
+  and `Transformed`, and the order checks `reads_key`, `refuse_follow_order` and `refuse_moved_keys`.
+- `library.bass_drums.bass_by_rules` and `bass_from_library`: `bass`'s line over a drum part as library calls, with
+  `FromLibrary` and `refuse_keyswitch_register`; `library.bass_rules.TooFewTicks`, the refusal of a PPQ under 8, and
+  `too_few_ticks`, which makes one.
+- `library.bass_tones`: which pitch a bass note takes by rules (`degree`, `approach`, `nearest`), with the measured
+  `DEGREES` and `APPROACHES`.
+- `library.bass_rules.CloseChords`, the refusal of chords that start a 32nd note or less apart, holding their ticks.
+- `harmony.into_register`: a pitch moved by octaves into a register, and `harmony.refuse_narrow`, the refusal of a
+  register that holds fewer than 12 notes or is upside down, which it makes; `transforms.theory.no_hold`, the
+  `Hold` that keeps no pitch, the `hold` default of `scale_quantize`, `diatonic`, `change_key` and `follow`.
+- `index` names the first five files that did not parse, each with why, and counts the patterns with no notes;
+  `search --failed` lists every file that did not parse.
+- `library.search.failed` and `library.show.not_parsed`: the files that did not parse, and one of them as a line.
+  `library.index.refuse_source`: `build`'s refusals of its source and target, made before it reads anything.
+  `library.index.build` counts the patterns with no notes as `empty`, and an index keeps the path and the map
+  it was built from.
+- `docs/cookbook.md`: five jobs from start to finish, each command with what it prints.
+
+### Changed
+- `bass` by rules refuses a chart under which the line would have no note, keyswitches aside.
+- `transform`'s line for a track with no notes says "no notes" in place of "0 of 0 note(s) selected".
+- `bass` by rules names the bar where a chord starts a 32nd note or less before the next, in place of two ticks.
+- `bass`, `library.bass_rules.bass_line` and `library.bass_picker.lay` refuse a register of fewer than 12 notes, or
+  upside down, saying "a register holds 12 notes or more", in place of "a register spans at least an octave".
+- `transforms.follow` refuses a register of fewer than 12 notes, or upside down, saying "a register holds 12 notes or
+  more", in place of "is narrower than an octave".
+- `bass --roots-from` by rules, over drums of 8 ticks a quarter note or more, refuses a file that gives no chord over
+  the drums' bars naming the file, where it said "no chords given" or met a later refusal, among them a `--low` or
+  `--high` that is not a note name and a register reaching `--map`'s keyswitches.
+- An index in a layout this version does not read is refused with the `groovebin index` command that builds it again.
+- Module constants renamed: `timing.DEFAULT_TEMPO` to `DEFAULT_TEMPO_USEC`, `library.generate.DEFAULT_TEMPO` to
+  `DEFAULT_BPM`, `library.sidecar.QUALITIES` to `THIRD_QUALITIES`, `library.feel.GRIDS` to `TEMPLATE_GRIDS`,
+  `library.names.ROLES` to `ROLE_PATTERNS`.
+- The package description names the bassline; the project page is its Homepage URL.
+- `transforms.Operation`'s `value` and `transforms.apply`'s take a list of two as a crescendo's pair in their types, as
+  they did when run.
+- Text from the command line that holds a character that does not print is shown in quotes as `repr` writes it in an
+  error as well as on stdout, an argument the command does not take included but not an abbreviated flag that could
+  match several, and so is such a name `index`, `search` or `show` prints from an index.
+
+### Removed
+- `maps.DrumMap`, an alias of `maps.NoteMap`.
+- `library.bass_rules.DEGREES`, now in `library.bass_tones`; `library.bass_rules.Chord`, an import of
+  `harmony.Chord`; and `library.search.QUALITIES`, an import of `library.sidecar.QUALITIES`.
+
+### Fixed
+- A MIDI file a command reads that is missing, or is a folder, is refused as "no file at PATH".
+- A file holding a meta event of type 0x80 or more is refused naming its track and tick.
+- A number with a separator character (U+001C to U+001F) beside it is read as that number where Python's own error
+  stopped the command, among them a bar or BPM in `tempo --set`, `--ramp` and `key --set`, a `transform --preset`
+  value and a `MidiDb.csv` meter.
+- `search` lists no pattern with no notes.
+- `index` prints nothing before it refuses a source that is not there, or a target that is the CSV, is inside the
+  folder, or is a file but no index, where it printed its "indexing" line first.
+- A `MidiDb.csv` meter with whitespace that is not ASCII between a number and its `/`, a no-break space among them, is
+  read as with an ASCII space there, where it was left unread.
+- `transform` refuses `diatonic` and a `scale-quantize` with no key of its own after `change-key` when the key is the
+  file's key signatures and they change key, where it read `change-key`'s key at every note.
+- `bass --library --roots-from` refuses a file that gives no chord over the drums' bars naming the file, where it
+  stopped with a traceback or met a later refusal, among them a `--low` or `--high` that is not a note name, a
+  register of fewer than 12 notes, upside down or reaching the keyswitches, a seed under 0, and `--library`'s
+  options and index.
+
 ## [0.11.0] — 2026-12-05
 
 ### Changed

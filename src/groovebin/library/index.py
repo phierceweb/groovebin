@@ -19,6 +19,7 @@ from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 from typing import cast
 
+from .._given import given
 from ..maps import note_map
 from ..midi import read
 from ..song import merged, meter_map, rescale, skipped_meters, tempo_map
@@ -86,7 +87,8 @@ def _value(text: str, kind):
 
 def _stand_in(text: str | None) -> tuple[int, int] | None:
     num, _, den = (text or "").partition("/")
-    return (int(num), int(den)) if (num + den).isascii() and num.strip().isdigit() and den.strip().isdigit() and int(num) and int(den) else None
+    num, den = num.strip(), den.strip()
+    return (int(num), int(den)) if (num + den).isascii() and num.isdigit() and den.isdigit() and int(num) and int(den) else None
 
 
 def _parse(data: bytes, meter_hint: tuple[int, int] | None, map_name: str | None) -> tuple[dict, dict]:
@@ -129,7 +131,7 @@ def _csv_rows(path: Path) -> Iterator[tuple[str, dict, bytes, str | None]]:
         reader = csv.DictReader(fh)
         missing = [c for c in REQUIRED_CSV if c not in (reader.fieldnames or [])]
         if missing:
-            raise ValueError(f"{path.name} has no {', '.join(missing)} column: not a MidiDb.csv")
+            raise ValueError(f"{given(path.name)} has no {', '.join(missing)} column: not a MidiDb.csv")
         for row in reader:
             if row.get("MidiData") == CSV_TYPE_ROW:
                 continue
@@ -196,36 +198,45 @@ def _is_index(path: Path) -> bool:
 def _check_target(db_path: Path, source: Path, is_csv: bool) -> None:
     target, source = db_path.resolve(), source.resolve()
     if is_csv and target == source:
-        raise ValueError(f"{target} is the CSV it reads: give the index another path")
+        raise ValueError(f"{given(target)} is the CSV it reads: give the index another path")
     if not is_csv and target.is_relative_to(source):
-        raise ValueError(f"{target} is inside the folder it reads: give the index a path outside {source}")
+        raise ValueError(f"{given(target)} is inside the folder it reads: give the index a path outside {given(source)}")
     if db_path.exists() and not (db_path.is_file() and _is_index(db_path)):
-        raise ValueError(f"{db_path} exists and is not a pattern library index: move it or give another path")
+        raise ValueError(f"{given(db_path)} exists and is not a pattern library index: move it or give another path")
 
 
-def build(db_path: Path, *, csv_path: Path | None = None, folder: Path | None = None, map_name: str | None) -> dict:
-    """Index ``csv_path`` or ``folder``, whose patterns follow the note map ``map_name`` (None for a library
-    with none), into a fresh ``db_path``, replaced whole on success. Returns the counts of rows, parsed, failed and
-    duplicate patterns, grooves with chords, and chord files not read."""
+def refuse_source(db_path: Path, *, csv_path: Path | None = None, folder: Path | None = None,
+                  map_name: str | None) -> Path:
+    """The source `build` would index, after its refusals in this order: two sources or none, a map that does not
+    exist, a source that is not there, and a target that is the CSV, is inside the folder, or is a file but no index."""
     if (csv_path is None) == (folder is None):
         raise ValueError("index one source: a MidiDb.csv or a folder of .mid files")
     if map_name is not None:
         note_map(map_name)
     source = Path(cast(Path, csv_path or folder))   # exactly one of the two is given
     if not (source.is_file() if csv_path else source.is_dir()):
-        raise FileNotFoundError(f"no {'CSV file' if csv_path else 'folder'} at {source}")
-    db_path = Path(db_path)
-    _check_target(db_path, source, csv_path is not None)
+        raise FileNotFoundError(f"no {'CSV file' if csv_path else 'folder'} at {given(source)}")
+    _check_target(Path(db_path), source, csv_path is not None)
+    return source
+
+
+def build(db_path: Path, *, csv_path: Path | None = None, folder: Path | None = None, map_name: str | None) -> dict:
+    """Index ``csv_path`` or ``folder``, whose patterns follow the note map ``map_name`` (None for a library
+    with none), into a fresh ``db_path``, replaced whole on success; its ``meta`` keeps the source's resolved path and
+    the map, ``''`` for none. Returns the counts of rows, parsed patterns (``empty``: those of them with no notes),
+    failed and duplicate patterns, grooves with chords, and chord files not read. Refused first as `refuse_source`
+    refuses."""
+    source, db_path = refuse_source(db_path, csv_path=csv_path, folder=folder, map_name=map_name), Path(db_path)
     rows = _csv_rows(source) if csv_path else _folder_rows(source)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = db_path.with_name(f".{db_path.name}.{os.getpid()}.tmp")
     tmp.unlink(missing_ok=True)
-    counts = {"rows": 0, "parsed": 0, "failed": 0, "duplicates": 0, "chords": 0, "unread_chords": 0}
+    counts = {"rows": 0, "parsed": 0, "failed": 0, "empty": 0, "duplicates": 0, "chords": 0, "unread_chords": 0}
     try:
         con = sqlite3.connect(tmp)
         try:
             with con:
-                _write(con, rows, "csv" if csv_path else "folder", map_name, counts)
+                _write(con, rows, "csv" if csv_path else "folder", map_name, counts, path=str(source.resolve()))
         finally:
             con.close()
         os.replace(tmp, db_path)
@@ -234,7 +245,7 @@ def build(db_path: Path, *, csv_path: Path | None = None, folder: Path | None = 
     return counts
 
 
-def _write(con: sqlite3.Connection, rows, source: str, map_name: str | None, counts: dict) -> None:
+def _write(con: sqlite3.Connection, rows, source: str, map_name: str | None, counts: dict, *, path: str) -> None:
     con.execute(f"CREATE TABLE beats ({', '.join(f'{c} {_sql_type(c)}' for c in COLUMNS)}, PRIMARY KEY (key))")
     con.execute("CREATE TABLE meta (name TEXT PRIMARY KEY, value TEXT)")
     insert = f"INSERT OR IGNORE INTO beats ({', '.join(COLUMNS)}) VALUES ({', '.join('?' * len(COLUMNS))})"
@@ -260,6 +271,8 @@ def _write(con: sqlite3.Connection, rows, source: str, map_name: str | None, cou
         counts["rows"] += 1
         counts["duplicates"] += cur.rowcount == 0
         counts["failed" if parsed["error"] else "parsed"] += cur.rowcount == 1
-    con.executemany("INSERT INTO meta VALUES (?, ?)", [("schema", str(SCHEMA)), ("source", source)])
+        counts["empty"] += cur.rowcount == 1 and not parsed["error"] and not parsed["bars"]
+    con.executemany("INSERT INTO meta VALUES (?, ?)", [("schema", str(SCHEMA)), ("source", source), ("path", path),
+                                                       ("map", map_name or "")])
     for col in ("id", "category", "meter", "tempo", "library", "role"):
         con.execute(f"CREATE INDEX beats_{col} ON beats ({col})")

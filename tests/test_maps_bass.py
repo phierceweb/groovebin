@@ -1,19 +1,20 @@
 """The EZbass map: a bass map is a note map with a playable range, keyswitches and controllers."""
 
 import json
+from typing import cast
 
 import pytest
 
 from groovebin.cli import main
 from groovebin.events import Note
-from groovebin.maps import ALL_NAMES, BASS_NAMES, NAMES, drum_map, maps, note_map, remap, stroke
+from groovebin.maps import ALL_NAMES, BASS_NAMES, NAMES, drum_map, maps, note_map, remap, stroke, translate
 from groovebin.midi import write
 from groovebin.song import Part, Song
 
 KEYSWITCHES = range(9, 21)
 
 
-def test_drum_names_are_unchanged_and_bass_names_join_them():
+def test_names_holds_the_drum_maps_and_all_names_adds_the_bass_map():
     assert NAMES == ("gm", "addictive-drums-2", "drum-kit-designer", "drum-kit-designer-brushes")
     assert BASS_NAMES == ("ezbass",)
     assert ALL_NAMES == NAMES + BASS_NAMES
@@ -114,3 +115,11 @@ def test_a_bass_library_keeps_its_map_records_no_feel_and_shows_a_piano_roll(tmp
     assert (row["map"], row["density"], row["subdivision"]) == ("ezbass", None, None)
     rc, out, _err = run(capsys, "show", row["id"], "--db", db)
     assert rc == 0 and "feel" not in out and out.splitlines()[1].strip().startswith("B2")
+
+
+def test_an_unnamed_bass_note_translates_to_itself_where_the_other_map_plays_it_and_a_keyswitch_by_its_term():
+    bass = note_map("ezbass")
+    assert [translate(p, "ezbass", "ezbass") for p in (21, 40, 64)] == [21, 40, 64]
+    assert translate(65, "ezbass", "ezbass") is None and translate(40, "ezbass", "gm") is None
+    switches = [n for n in range(128) if bass.is_keyswitch(n)]
+    assert switches and all(translate(k, "ezbass", "ezbass") == bass.find(cast(str, bass.term(k))) for k in switches)

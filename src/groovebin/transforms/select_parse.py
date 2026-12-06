@@ -28,7 +28,7 @@ def _inside(value: int, text: str) -> int:
 def number(text: str) -> float:
     if not NUMBER.match(text.strip()):
         raise ValueError(f"{text.strip()!r} is not a number")
-    value = float(text)
+    value = float(text.strip())
     if not math.isfinite(value):
         raise ValueError(f"{text.strip()!r} is not a finite number")
     return value
@@ -37,7 +37,7 @@ def number(text: str) -> float:
 def whole_number(text: str) -> int:
     if not WHOLE.match(text.strip()):
         raise ValueError(f"{text.strip()!r} is not a whole number")
-    return int(text)
+    return int(text.strip())
 
 
 def ticks_of(text: str, ppq: int) -> int:

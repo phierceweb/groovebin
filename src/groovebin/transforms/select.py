@@ -43,7 +43,7 @@ class Range:
 class Operation:
     field: str
     op: str
-    value: float | tuple[float, float] | None = None
+    value: float | tuple[float, float] | list[float] | None = None
 
 
 def _is_number(value: object) -> TypeGuard[float]:
@@ -126,7 +126,8 @@ def _checked(o: Operation) -> None:
         if o.value is not None:
             raise ValueError("reverse takes no value")
     elif o.op == "crescendo":
-        if not (isinstance(o.value, (tuple, list)) and len(o.value) == 2 and all(_is_number(v) for v in o.value)):
+        band = tuple(o.value) if isinstance(o.value, (tuple, list)) else ()
+        if not (len(band) == 2 and all(_is_number(v) for v in band)):
             raise ValueError(f"crescendo takes a LO..HI pair, not {o.value!r}")
     elif not _is_number(o.value):
         raise ValueError(f"{o.op} {o.field} takes a number, not {o.value!r}")
@@ -208,9 +209,9 @@ def apply_all(part: Part, mask: Mask | None, operations: list[Operation], *, see
             if o.field == "tick" and o.op != "random":
                 steady = _operated(o, steady, n.tick, span, rng, meters, start)
             values[o.field] = _operated(o, values[o.field], n.tick, span, rng, meters, start)
-        settled = _held("tick", steady)              # where the operations land without the random draws
+        settled = _held("tick", steady)
         if settled >= 0 > values["tick"]:
-            values["tick"] = 0                       # a random move stops at the part's start
+            values["tick"] = 0
         notes[i] = replace(n, **{f: _held(f, values[f]) for f in written})
         if settled < 0 <= n.tick:
             early.append(settled)
@@ -219,8 +220,8 @@ def apply_all(part: Part, mask: Mask | None, operations: list[Operation], *, see
     return replace(part, notes=tuple(notes))
 
 
-def apply(part: Part, mask: Mask | None, *, field: str, op: str, value: float | tuple[float, float] | None = None,
-          seed: int | random.Random = 0,
+def apply(part: Part, mask: Mask | None, *, field: str, op: str,
+          value: float | tuple[float, float] | list[float] | None = None, seed: int | random.Random = 0,
           meters: MeterMap | None = None, start: int = 0) -> Part:
     """One operation on the selected notes; see `apply_all`."""
     return apply_all(part, mask, [Operation(field, op, value)], seed=seed, meters=meters, start=start)

@@ -10,6 +10,7 @@ from typing import TypeVar
 
 from pw_foundation.exceptions import InvalidInputError
 
+from ._given import given
 from .midi import read
 from .song import Song
 
@@ -27,16 +28,20 @@ def is_file(text: str) -> bool:
     if path.is_file():
         return True
     if path.suffix.lower() in (".mid", ".midi") or os.sep in text:
-        raise FileNotFoundError(f"no file at {text}")
+        raise FileNotFoundError(f"no file at {given(text)}")
     return False
 
 
 def named(path: str, parse: Callable[[bytes], T]) -> T:
     """``parse`` of the file's bytes, a refusal naming the file."""
     try:
-        return parse(Path(path).read_bytes())
+        data = Path(path).read_bytes()
+    except (FileNotFoundError, IsADirectoryError, NotADirectoryError) as e:
+        raise FileNotFoundError(f"no file at {given(path) or repr(path)}") from e
+    try:
+        return parse(data)
     except ValueError as e:
-        raise ValueError(f"{Path(path).name}: {e}") from e
+        raise ValueError(f"{given(Path(path).name)}: {e}") from e
 
 
 def refuse_overwrite(out: str, *inputs: str, force: bool) -> None:
@@ -47,9 +52,9 @@ def refuse_overwrite(out: str, *inputs: str, force: bool) -> None:
         except OSError:
             same = False
         if same or os.path.realpath(out) == os.path.realpath(source):
-            raise InvalidInputError(f"-o {out} would overwrite the input {source}; write a new file instead")
+            raise InvalidInputError(f"-o {given(out)} would overwrite the input {given(source)}; write a new file instead")
     if not force and os.path.lexists(out):
-        raise InvalidInputError(f"{out} already exists; pass --force to overwrite it")
+        raise InvalidInputError(f"{given(out)} already exists; pass --force to overwrite it")
 
 
 def track_indices(song: Song, wanted: list[int] | None, name: str) -> list[int]:

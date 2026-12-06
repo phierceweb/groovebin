@@ -227,3 +227,17 @@ def test_on_each_path_the_drum_files_skipped_time_signatures_are_counted_and_a_r
                        "--drum-map", "gm", *source, "--seed", 1, "-o", tmp_path / "x.mid")
     said = [text.split(" — ")[0] for text in out.splitlines() if "were skipped" in text]
     assert (rc, err, said) == (0, "", ["1 time signature(s) were skipped"] * skipped)
+
+
+def test_an_approach_rate_of_100_leads_into_a_change_with_room_for_one_at_every_seed(tmp_path, capsys):
+    """C to D keeps every approach inside the register, and the drums' last stroke before the change is a quarter
+    note ahead of it; a rate read 1% under 100 misses at some of these seeds."""
+    d = drums(tmp_path / "d.mid")
+    missed = []
+    for seed in range(400):
+        rc, text, err = run(capsys, "bass", "--drums", d, "--drum-map", "gm", "--chords", "| C | D |", "--seed", seed,
+                            "--approach", 100, "-o", tmp_path / "bass.mid", "--force")
+        assert (rc, err) == (0, "")
+        if not text.splitlines()[0].endswith(", 1 chord change(s), 1 approach note(s)"):
+            missed.append(seed)
+    assert missed == []

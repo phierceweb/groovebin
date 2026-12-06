@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from .._given import given
 from .groove import VOICES, Bar
 
 
@@ -12,9 +13,9 @@ def _lane(voice: str, text: str) -> list[str]:
     bars = []
     for cells in text.split("|"):
         if not cells:
-            raise ValueError(f"{voice}={text}: a bar needs at least one step")
+            raise ValueError(f"{given(f'{voice}={text}')}: a bar needs at least one step")
         if set(cells) - {"x", "."}:
-            raise ValueError(f"{voice}={text}: a lane holds only x and . steps, with | between bars")
+            raise ValueError(f"{given(f'{voice}={text}')}: a lane holds only x and . steps, with | between bars")
         bars.append(cells)
     return bars
 
@@ -27,9 +28,9 @@ def parse_rhythm(text: str) -> tuple[tuple[Bar, ...], tuple[int, ...]]:
     for word in text.split():
         voice, sep, cells = word.partition("=")
         if not sep:
-            raise ValueError(f"{word}: write each lane as voice=lane, e.g. kick=x...x...")
+            raise ValueError(f"{given(word)}: write each lane as voice=lane, e.g. kick=x...x...")
         if voice not in VOICES:
-            raise ValueError(f"{voice}: a lane is kick, snare or hands")
+            raise ValueError(f"{given(voice)}: a lane is kick, snare or hands")
         if VOICES.index(voice) in lanes:
             raise ValueError(f"{voice}: a lane given twice")
         lanes[VOICES.index(voice)] = _lane(voice, cells)

@@ -1,5 +1,7 @@
 """`groovebin transform` with the theory presets: which key, keyswitches, key signatures."""
 
+from doc_sentences import CHANGELOG_0_12_0, holds, section
+
 from groovebin.cli import main
 from groovebin.events import Event, Note
 from groovebin.midi import read, write
@@ -159,8 +161,43 @@ def test_a_theory_preset_after_a_speed_change_is_refused_when_the_files_keys_cha
     one_key = song_file(tmp_path / "one.mid", (65,), signature(0, 0))
     assert run(capsys, "transform", one_key, "-o", tmp_path / "c.mid", "--preset", "double-speed",
                "--preset", "diatonic=1")[0] == 0
-    assert run(capsys, "transform", src, "-o", tmp_path / "d.mid", "--preset", "change-key=D",
-               "--preset", "half-speed", "--preset", "diatonic=1")[0] == 0
+
+
+def test_a_theory_preset_after_change_key_is_refused_when_the_files_keys_change(tmp_path, capsys):
+    src = song_file(tmp_path / "in.mid", (60, 62, 64, 66), signature(0, 0), Event(1920, bytes([0xFF, 0x59, 2, 1, 0])))
+    for k, (target, between, reader) in enumerate([("D major", ["--preset", "half-speed"], "scale-quantize"),
+                                                   ("A minor", ["--preset", "half-speed"], "diatonic=1"),
+                                                   ("D dorian", ["--preset", "half-speed"], "diatonic=-1"),
+                                                   ("E minor", [], "scale-quantize"),
+                                                   ("D major", ["--op", "add:pitch=2"], "diatonic=1")]):
+        dst = tmp_path / f"{k}.mid"
+        rc, out, err = run(capsys, "transform", src, "-o", dst, "--preset", f"change-key={target}", *between,
+                           "--preset", reader)
+        name = reader.partition("=")[0]
+        assert (rc, out, err) == (1, [], f"groovebin: {name} reads the file's key signatures at each note, and change-key "
+                                         f"has moved the notes off them: put {name} first\n")
+        assert not dst.exists()
+    assert run(capsys, "transform", src, "-o", tmp_path / "first.mid", "--preset", "scale-quantize",
+               "--preset", "change-key=D major")[0] == 0
+    assert run(capsys, "transform", src, "-o", tmp_path / "given.mid", "--key", "C major",
+               "--preset", "change-key=D major", "--preset", "scale-quantize")[0] == 0
+    assert run(capsys, "transform", src, "-o", tmp_path / "twice.mid", "--preset", "change-key=D major",
+               "--preset", "half-speed", "--preset", "change-key=E minor")[0] == 0
+
+
+SPEED_MOVED = ("After `half-speed` or `double-speed` with no `change-key` before them, a preset that reads the file's "
+               "key signatures is refused when they change key, since the notes have moved off them: put the preset "
+               "first, or run it on the copy.")
+CHANGE_KEY_MOVED = ("After `change-key`, `diatonic` and a `scale-quantize` with no key of its own are refused when the "
+                    "key is the file's key signatures and they change key: put them first.")
+CHANGE_KEY_FIXED = ("`transform` refuses `diatonic` and a `scale-quantize` with no key of its own after `change-key` "
+                    "when the key is the file's key signatures and they change key, where it read `change-key`'s key at "
+                    "every note.")
+
+
+def test_the_usage_page_and_the_changelog_say_what_is_refused_after_a_speed_change_or_change_key():
+    assert holds(section("docs/usage.md", "### groovebin transform"), CHANGE_KEY_MOVED, SPEED_MOVED)
+    assert holds(section(*CHANGELOG_0_12_0), CHANGE_KEY_FIXED)
 
 
 def test_key_is_refused_when_scale_quantize_names_its_own(tmp_path, capsys):
@@ -168,14 +205,6 @@ def test_key_is_refused_when_scale_quantize_names_its_own(tmp_path, capsys):
     rc, _out, err = run(capsys, "transform", src, "-o", tmp_path / "out.mid", "--key", "D",
                         "--preset", "scale-quantize=C")
     assert rc == 1 and "--key goes unread" in err
-
-
-def test_an_unreadable_key_signature_is_said_when_the_run_reads_the_files_keys(tmp_path, capsys):
-    src = song_file(tmp_path / "in.mid", (60, 62, 64, 65, 67), Event(0, b"\xff\x59\x02\x00\x02"))
-    rc, out, _err = run(capsys, "transform", src, "-o", tmp_path / "out.mid", "--preset", "diatonic=1")
-    assert rc == 0 and any(line.startswith("1 key signature(s) were skipped") for line in out)
-    rc, out, _err = run(capsys, "transform", src, "-o", tmp_path / "given.mid", "--preset", "diatonic=1", "--key", "C")
-    assert rc == 0 and not any("key signature(s) were skipped" in line for line in out)
 
 
 def test_one_signature_on_several_tracks_is_named_once(tmp_path, capsys):
@@ -190,3 +219,18 @@ def test_the_estimated_keys_relative_minor_is_spelled_as_its_signature(tmp_path,
     src = song_file(tmp_path / "in.mid", (64, 66, 68, 69, 71, 73, 75))
     rc, out, _err = run(capsys, "transform", src, "-o", tmp_path / "out.mid", "--preset", "scale-quantize")
     assert rc == 0 and out[0] == "key  E major / C# minor (estimated)"
+
+
+SKIPPED = ("1 key signature(s) were skipped — not two bytes, more than seven sharps or flats, or a mode other than "
+           "major or minor")
+
+
+def test_a_skipped_key_signature_is_said_when_the_key_came_from_the_file_or_an_estimate(tmp_path, capsys):
+    unreadable, dst = Event(0, bytes([0xFF, 0x59, 2, 0, 2])), tmp_path / "out.mid"
+    signed = song_file(tmp_path / "signed.mid", (60, 64, 67), signature(1, 0), unreadable)
+    unsigned = song_file(tmp_path / "unsigned.mid", (60, 64, 67), unreadable)
+    for src, given, said in ((signed, ("--preset", "diatonic=1"), True), (unsigned, ("--preset", "diatonic=1"), True),
+                             (unsigned, ("--preset", "diatonic=1", "--key", "C major"), False),
+                             (unsigned, ("--op", "add:pitch=1"), False)):
+        rc, out, err = run(capsys, "transform", src, "-o", dst, "--force", *given)
+        assert (rc, err, SKIPPED in out) == (0, "", said), (src.name, given, out)

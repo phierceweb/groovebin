@@ -20,7 +20,7 @@ from ..harmony import Chord
 
 SIDECAR = ".midchordinfo"
 CHORD_COLUMNS = ("chords", "changes", "quality")
-QUALITIES = ("major", "minor")
+THIRD_QUALITIES = ("major", "minor")
 TTIME_PER_QUARTER = 96_000
 QUALITY = {0: "maj", 1: "min"}
 
@@ -89,7 +89,7 @@ def columns(found: tuple[tuple[float, float | None, Chord], ...] | None, bars: i
     if not kept:
         return dict.fromkeys(CHORD_COLUMNS)
     third = kept[0][2].third
-    quality = None if third is None else QUALITIES[(third - kept[0][2].root) % 12 == 3]
+    quality = None if third is None else THIRD_QUALITIES[(third - kept[0][2].root) % 12 == 3]
     changed = sum(a[2] != b[2] for a, b in pairwise(kept))
     return {"chords": json.dumps([[round(s * ppq), round(e * ppq), str(c)] for s, e, c in kept]),
             "changes": round(changed / bars, 3) if bars else None, "quality": quality}
