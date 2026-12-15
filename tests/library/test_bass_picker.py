@@ -165,12 +165,16 @@ def test_a_first_bar_played_early_starts_at_the_top(pushed):
 
 
 @pytest.mark.parametrize("bars", [1, 0], ids=["a bar", "no bar"])
-@pytest.mark.parametrize("register", [(40, 44), (50, 28)], ids=["5 notes", "upside down 22 apart"])
-def test_a_register_of_fewer_than_12_notes_or_upside_down_is_refused(pushed, register, bars):
+@pytest.mark.parametrize(("register", "said"), [
+    ((40, 44), "a register of 40-44: a register holds 12 notes or more"),
+    ((40, 50), "a register of 40-50: a register holds 12 notes or more"),
+    ((50, 28), "a register of 50-28 is upside down: its low note is above its high note"),
+], ids=["5 notes", "11 notes", "upside down 22 apart"])
+def test_a_register_of_fewer_than_12_notes_or_upside_down_is_refused(pushed, register, said, bars):
     """With no bar to lay no note's octave refuses the register first."""
     with pytest.raises(ValueError) as e:
         laid([pushed[("ontime", 0)]] * bars, register)
-    assert str(e.value) == f"a register of {register[0]}-{register[1]}: a register holds 12 notes or more"
+    assert str(e.value) == said
 
 
 def test_a_note_played_early_takes_the_chord_of_the_bar_it_anticipates(pushed):

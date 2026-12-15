@@ -3,6 +3,19 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [0.13.0] — 2026-12-15
+
+### Changed
+- `bass`, and `harmony.refuse_narrow` wherever the library calls it, refuse a register whose low note is above its
+  high note saying "a register of 64-50 is upside down: its low note is above its high note", in place of "a register
+  of 64-50: a register holds 12 notes or more".
+- `index` refuses an index path that goes through a file, naming the file, before its "indexing" line, in place of
+  "File exists" or "Not a directory" after it.
+
+### Fixed
+- `index` refuses a folder with no `.mid` or `.midi` file under it and leaves an index already there as it was, where
+  it replaced that index with an empty one.
+
 ## [0.12.0] — 2026-12-06
 
 ### Added

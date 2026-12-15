@@ -7,6 +7,8 @@
 #   bin/run pw-doctor [args]  pw-foundation runtime attestation (--release before a tag); its wiring
 #                             WARNs asking for pw-setup are expected on a clone; leave them
 #   bin/run lint              ruff check + pw-foundation structural gate (300 soft / 500 hard) + mypy
+#   bin/run matrix            lint and the suite on every Python pyproject.toml's classifiers name, each in a
+#                             fresh venv under .venv-matrix/, as CI runs them; needs each python3.N on PATH
 #   bin/run pw-guards [args]  the structural gate alone
 #   bin/run setup             install editable + link pw-foundation docs
 #   bin/run pw-setup          maintainer only: pw-foundation's generic starter rules and editor links,
@@ -19,6 +21,23 @@ PY="$ROOT/.venv/bin/python"
 
 # Local, uncommitted settings.
 if [ -f "$ROOT/.env" ]; then set -a; . "$ROOT/.env"; set +a; fi
+
+# Lint with the tools of the venv given. Chained with &&: `set -e` is off inside a function whose status is tested.
+lint_in() {
+  "$1/bin/ruff" check src tests &&
+    "$1/bin/python" -m pw_foundation.guards &&   # roots come from .pw-guards.toml
+    "$1/bin/mypy" &&                             # files come from pyproject.toml
+    echo "lint OK"
+}
+
+# One Python's part of the matrix. Its tools keep their caches in its venv, away from .venv's.
+matrix_run() {
+  local venv="$ROOT/.venv-matrix/$1"
+  "python$1" -m venv --clear "$venv" &&
+    "$venv/bin/python" -m pip install -q --disable-pip-version-check -e ".[dev]" &&
+    MYPY_CACHE_DIR="$venv/.mypy_cache" RUFF_CACHE_DIR="$venv/.ruff_cache" lint_in "$venv" &&
+    "$venv/bin/pytest" -q -o cache_dir="$venv/.pytest_cache"
+}
 
 cmd="${1:-}"; shift || true
 case "$cmd" in
@@ -35,11 +54,22 @@ case "$cmd" in
     echo "setup OK"
     ;;
   lint)
-    "$ROOT/.venv/bin/ruff" check src tests
-    "$PY" -m pw_foundation.guards          # roots come from .pw-guards.toml
-    "$ROOT/.venv/bin/mypy"                 # files come from pyproject.toml
-    echo "lint OK"
+    lint_in "$ROOT/.venv"
     ;;
-  ""|--help|-h) echo "usage: bin/run {setup|pytest|python|pip|ruff|mypy|lint|pw-guards|pw-doctor|pw-setup|groovebin} [args]" ;;
+  matrix)
+    versions="$(sed -n 's/.*"Programming Language :: Python :: \([0-9]*\.[0-9]*\)".*/\1/p' pyproject.toml)"
+    [ -n "$versions" ] || { echo "bin/run matrix: pyproject.toml's classifiers name no Python version" >&2; exit 1; }
+    missing=""
+    for v in $versions; do command -v "python$v" >/dev/null || missing="$missing python$v"; done
+    [ -z "$missing" ] || { echo "bin/run matrix: not on PATH:$missing" >&2; exit 1; }
+    said="" failed=0
+    for v in $versions; do
+      echo "== Python $v"
+      if matrix_run "$v"; then said="$said, $v passed"; else said="$said, $v FAILED"; failed=1; fi
+    done
+    echo "matrix: ${said#, }"
+    exit "$failed"
+    ;;
+  ""|--help|-h) echo "usage: bin/run {setup|pytest|python|pip|ruff|mypy|lint|matrix|pw-guards|pw-doctor|pw-setup|groovebin} [args]" ;;
   *) echo "unknown command: $cmd" >&2; exit 2 ;;
 esac

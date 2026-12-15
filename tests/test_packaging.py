@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -85,33 +86,38 @@ def test_the_matrix_is_read_from_the_test_job_alone():
         assert versions_tested(workflow) == ["3.12", "3.13"]
 
 
-def test_a_test_job_with_a_key_that_could_keep_a_version_from_running_whole_reads_as_none():
-    """A string or an expression for the list, an ``include`` or ``exclude`` in the matrix, and an ``if`` or
-    ``continue-on-error`` on the job or any step, whatever its value; ``fail-fast: false`` alone keeps the list."""
-    runs = '      - uses: actions/setup-python@v5\n        with:\n          python-version: ${{ matrix.python-version }}\n'
-    test = '      - run: pytest\n'
+SETUP = "      - uses: actions/setup-python@v5\n        with:\n          python-version: ${{ matrix.python-version }}\n"
 
-    def workflow(versions='["3.12", "3.13"]', matrix="", job="", setup="", step=""):
-        return (f"jobs:\n  test:\n{job}    strategy:\n      fail-fast: false\n      matrix:\n"
-                f"        python-version: {versions}\n{matrix}    steps:\n{runs}{setup}{test}{step}")
 
-    assert versions_tested(workflow()) == ["3.12", "3.13"]
-    for shape in (workflow('"3.12"'), workflow("${{ fromJSON(needs.setup.outputs.versions) }}"),
-                  workflow(matrix='        exclude:\n          - python-version: "3.13"\n'),
-                  workflow(matrix='        include:\n          - python-version: "3.11"\n'),
-                  workflow(job="    if: github.event_name == 'push'\n"), workflow(job="    continue-on-error: true\n"),
-                  workflow(setup="        if: matrix.python-version != '3.13'\n"),
-                  workflow(setup="        continue-on-error: true\n"),
-                  workflow(step="        if: false\n"), workflow(step="        continue-on-error: true\n"),
-                  workflow(step="        if: success()\n"), workflow(job="    continue-on-error: false\n"),
-                  workflow(matrix='        include:\n          - python-version: "3.13"\n            experimental: true\n'),
-                  workflow(matrix="        include: []\n"), workflow(matrix="        exclude:\n"),
-                  workflow(matrix="        exclude: []\n"), workflow(job="    if: false\n"), workflow(job="    if:\n"),
-                  workflow(step="        if:\n"), workflow(step="        continue-on-error: false\n"),
-                  workflow(setup="        continue-on-error: false\n"), workflow(job="    continue-on-error:\n"),
+def workflow_of(versions='["3.12", "3.13"]', matrix="", job="", setup="", step="") -> str:
+    """A workflow whose test job runs ``versions``, with lines added to its matrix, the job, the setup step or the
+    step that runs the tests."""
+    return (f"jobs:\n  test:\n{job}    strategy:\n      fail-fast: false\n      matrix:\n"
+            f"        python-version: {versions}\n{matrix}    steps:\n{SETUP}{setup}      - run: pytest\n{step}")
+
+
+def test_a_matrix_list_alone_is_the_versions_and_one_made_at_run_time_is_no_versions():
+    """``fail-fast: false`` keeps the list; a string, or an expression for the list or the matrix, is no list."""
+    assert versions_tested(workflow_of()) == ["3.12", "3.13"]
+    for shape in (workflow_of('"3.12"'), workflow_of("${{ fromJSON(needs.setup.outputs.versions) }}"),
                   "jobs:\n  test:\n    strategy:\n      matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}\n"
-                  f"    steps:\n{runs}"):
+                  f"    steps:\n{SETUP}"):
         assert versions_tested(shape) == []
+
+
+@pytest.mark.parametrize("value", ["", " []", '\n          - python-version: "3.13"', '\n          - python-version: "3.11"',
+                                   '\n          - python-version: "3.13"\n            experimental: true'])
+@pytest.mark.parametrize("key", ["include", "exclude"])
+def test_an_include_or_an_exclude_in_the_matrix_reads_as_no_versions_null_empty_or_full(key, value):
+    assert versions_tested(workflow_of(matrix=f"        {key}:{value}\n")) == []
+
+
+@pytest.mark.parametrize("value", ["", " false", " true", " success()", " matrix.python-version != '3.13'"])
+@pytest.mark.parametrize("key", ["if", "continue-on-error"])
+@pytest.mark.parametrize("place", ["job", "setup", "step"])
+def test_an_if_or_a_continue_on_error_on_the_job_or_a_step_reads_as_no_versions_null_false_or_true(place, key, value):
+    indent = " " * (4 if place == "job" else 8)
+    assert versions_tested(workflow_of(**{place: f"{indent}{key}:{value}\n"})) == []
 
 
 def test_a_version_yaml_reads_as_a_number_is_not_a_classifiers_version():

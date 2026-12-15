@@ -18,13 +18,16 @@ def test_refusals():
 
 
 @pytest.mark.parametrize("chords", [(0, "Am"), (BAR // 2, "Am")], ids=["a note", "no note"])
-@pytest.mark.parametrize("register", [(40, 50), (52, 40)], ids=["11 notes", "upside down 12 apart"])
-def test_a_register_of_fewer_than_12_notes_or_upside_down_is_refused(register, chords):
+@pytest.mark.parametrize(("register", "said"), [
+    ((40, 50), "a register of 40-50: a register holds 12 notes or more"),
+    ((52, 40), "a register of 52-40 is upside down: its low note is above its high note"),
+], ids=["11 notes", "upside down 12 apart"])
+def test_a_register_of_fewer_than_12_notes_or_upside_down_is_refused(register, said, chords):
     """With the chord after the only kick the line has no note, so no note's octave refuses the register first."""
     start, name = chords
     with pytest.raises(ValueError) as e:
         bass_line(kicks(0), [], [Span(start, BAR, parse_chord(name))], PPQ, seed=1, register=register)
-    assert str(e.value) == f"a register of {register[0]}-{register[1]}: a register holds 12 notes or more"
+    assert str(e.value) == said
 
 
 def test_a_seed_is_0_or_more():
@@ -94,3 +97,8 @@ def test_a_chord_with_no_length_and_chords_that_overlap_are_refused_before_every
         bass_line(kicks(0), [], [*GOOD, *extra], ppq, **given)
     with pytest.raises(ValueError, match=f"^{message}"):
         bass_line(kicks(0), [], [*chords, *extra], ppq, **given)
+
+
+def test_mutes_and_snare_notes_do_not_go_together():
+    with pytest.raises(ValueError, match="^mute and snare_hits do not go together$"):
+        bass_line(kicks(0), [960], spans("Am", 1), PPQ, seed=1, snare_hits=[(960, 90)], mute=15)

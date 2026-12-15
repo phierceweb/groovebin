@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 from bass_cli_fixture import METER, chords_index, drums, run
-from doc_sentences import CHANGELOG_0_12_0, holds, section
+from doc_sentences import CHANGELOG_0_12_0, CHANGELOG_0_13_0, holds, section
 
 from groovebin.events import Note
 from groovebin.midi import write
@@ -126,22 +126,35 @@ REGISTER_CHANGE = ("`bass`, `library.bass_rules.bass_line` and `library.bass_pic
 
 
 @pytest.mark.parametrize("library", [False, True], ids=["by rules", "from a library"])
-@pytest.mark.parametrize(("low", "high", "refused"), [("E2", "D#3", False), ("E2", "D3", True), ("E3", "E2", True)])
-def test_a_register_of_fewer_than_12_notes_is_refused_on_both_paths(tmp_path, capsys, library, low, high, refused):
-    """E2 to D#3 holds 12 notes, E2 to D3 holds 11, E3 to E2 none."""
+@pytest.mark.parametrize(("register", "said"), [
+    (("--low", "E2", "--high", "D#3"), None),
+    (("--low", "E2", "--high", "D3"), "a register of 40-50: a register holds 12 notes or more"),
+    (("--low", "E3", "--high", "E2"), "a register of 52-40 is upside down: its low note is above its high note"),
+    (("--high", "E2", "--low", "E3"), "a register of 52-40 is upside down: its low note is above its high note"),
+    (("--low", "E4"), "a register of 64-50 is upside down: its low note is above its high note"),
+    (("--high", "C1"), "a register of 28-24 is upside down: its low note is above its high note"),
+], ids=["12 notes", "11 notes", "upside down", "upside down, the high note first", "a low note above the default high",
+        "a high note below the default low"])
+def test_a_register_of_fewer_than_12_notes_or_upside_down_is_refused_on_both_paths(tmp_path, capsys, library, register,
+                                                                                   said):
     index = chords_index(tmp_path) if library else None
     capsys.readouterr()
     rc, _text, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid"), "--drum-map", "gm", "--chords", "Am",
-                         "--low", low, "--high", high, *(("--library", index) if index else ()),
+                         *register, *(("--library", index) if index else ()),
                          "--seed", 1, "-o", tmp_path / "bass.mid")
-    reg = {"E2": 40, "D#3": 51, "D3": 50, "E3": 52}
-    assert (rc, err) == ((1, f"groovebin: a register of {reg[low]}-{reg[high]}: a register holds 12 notes or more\n")
-                         if refused else (0, ""))
+    assert (rc, err) == ((0, "") if said is None else (1, f"groovebin: {said}\n"))
 
 
 def test_the_usage_page_and_the_changelog_say_a_register_holds_12_notes_or_more():
     assert REGISTER_ROW in section("docs/usage.md", "### groovebin bass\n")
     assert holds(section(*CHANGELOG_0_12_0), REGISTER_CHANGE)
+
+
+def test_the_changelog_says_what_an_upside_down_register_is_told_as_the_test_above_checks():
+    assert holds(section(*CHANGELOG_0_13_0), (
+        "`bass`, and `harmony.refuse_narrow` wherever the library calls it, refuse a register whose low note is above "
+        'its high note saying "a register of 64-50 is upside down: its low note is above its high note", in place of '
+        '"a register of 64-50: a register holds 12 notes or more".'))
 
 
 def test_the_changelog_says_the_rules_refuse_a_chart_of_rests_first_as_the_test_above_checks():

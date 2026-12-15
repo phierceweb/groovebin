@@ -1,6 +1,6 @@
 # groovebin
 
-[Project page](https://phierceweb.com/projects/groovebin/)
+[![PyPI](https://img.shields.io/pypi/v/groovebin)](https://pypi.org/project/groovebin/) · [Project page](https://phierceweb.com/projects/groovebin/)
 
 A drum groove programmed for one kit plays the wrong sounds on another, a folder of thousands of patterns can
 only be browsed by file name, and a bassline has to be written against the drums by hand. groovebin does these

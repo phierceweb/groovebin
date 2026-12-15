@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "groovebin"
-version = "0.12.0"
+version = "0.13.0"
 description = "MIDI files, note maps and a pattern library in Python: translate drum maps, transform notes, index and search grooves, write a bassline to a drum part — no DAW or plug-in needed"
 readme = "README.md"
 requires-python = ">=3.12"

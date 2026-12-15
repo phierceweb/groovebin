@@ -22,6 +22,7 @@ file itself.
 bin/run setup          # venv (needs python3.12 on PATH), editable install, pw-foundation docs link
 bin/run pytest
 bin/run lint           # ruff, pw-foundation's structural gate, mypy
+bin/run matrix         # lint and the tests on every supported Python, as CI runs them (each python3.N on PATH)
 ```
 
 ## Conventions

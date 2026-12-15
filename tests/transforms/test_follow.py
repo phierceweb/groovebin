@@ -138,14 +138,17 @@ def test_a_note_already_outside_the_register_is_not_folded():
 
 
 @pytest.mark.parametrize("notes", [(), (40,)], ids=["no notes", "a note"])
-@pytest.mark.parametrize("register", [(40, 50), (52, 40), (127, 0)],
-                         ids=["11 notes", "upside down 12 apart", "upside down across the range"])
-def test_a_register_of_fewer_than_12_notes_or_upside_down_is_refused_as_the_bass_refuses_it(register, notes):
+@pytest.mark.parametrize(("register", "said"), [
+    ((40, 50), "a register of 40-50: a register holds 12 notes or more"),
+    ((52, 40), "a register of 52-40 is upside down: its low note is above its high note"),
+    ((127, 0), "a register of 127-0 is upside down: its low note is above its high note"),
+], ids=["11 notes", "upside down 12 apart", "upside down across the range"])
+def test_a_register_of_fewer_than_12_notes_or_upside_down_is_refused_as_the_bass_refuses_it(register, said, notes):
     """Upside down 12 notes or more apart, so its width alone would let it through; with no notes, no note reaches
     `into_register`, which refuses the same registers."""
     with pytest.raises(ValueError) as e:
         follow(part(*(note(0, p) for p in notes)), None, spans("C", 1), spans("F", 1), register=register)
-    assert str(e.value) == f"a register of {register[0]}-{register[1]}: a register holds 12 notes or more"
+    assert str(e.value) == said
 
 
 def test_the_changelog_says_follow_refuses_a_register_as_the_test_above_checks():

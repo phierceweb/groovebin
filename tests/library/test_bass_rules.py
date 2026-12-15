@@ -104,11 +104,6 @@ def test_root_only_plays_each_chords_bass_note():
     assert {n.pitch % 12 for n in line.notes if n.tick >= BAR} == {7}
 
 
-def test_mutes_and_snare_notes_do_not_go_together():
-    with pytest.raises(ValueError, match="^mute and snare_hits do not go together$"):
-        bass_line(kicks(0), [960], spans("Am", 1), PPQ, seed=1, snare_hits=[(960, 90)], mute=15)
-
-
 def test_no_note_starts_or_rings_in_a_rest():
     line = bass_line(kicks(0, 960, 1920, 2880), [], rested("| Am - |", 1), PPQ, seed=1, approach=0, root_only=True)
     assert [(n.tick, n.length) for n in line.notes] == [(0, 960), (960, 960)]

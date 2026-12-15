@@ -48,11 +48,15 @@ def test_a_pitch_class_takes_the_octave_nearest_the_note_before(pc, previous, wa
     assert nearest(pc, previous, REGISTER) == want
 
 
-@pytest.mark.parametrize("register", [(40, 50), (50, 40), (40, 40)])
-def test_nearest_refuses_a_register_of_fewer_than_12_notes_or_upside_down(register):
+@pytest.mark.parametrize(("register", "said"), [
+    ((40, 50), "a register of 40-50: a register holds 12 notes or more"),
+    ((40, 40), "a register of 40-40: a register holds 12 notes or more"),
+    ((50, 40), "a register of 50-40 is upside down: its low note is above its high note"),
+])
+def test_nearest_refuses_a_register_of_fewer_than_12_notes_or_upside_down(register, said):
     with pytest.raises(ValueError) as caught:
         nearest(0, None, register)
-    assert str(caught.value) == f"a register of {register[0]}-{register[1]}: a register holds 12 notes or more"
+    assert str(caught.value) == said
 
 
 def test_nearest_finds_every_pitch_class_in_a_register_of_an_octave():

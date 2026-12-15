@@ -167,7 +167,7 @@ ORDER = {
         [("preset", "half-speed"), ("preset", "diatonic=1"), ("op", "add:pitch=-24")], {"signed": True, "map": True},
         "diatonic reads the file's key signatures at each note, and half-speed has moved the notes off them: put "
         "diatonic first, or run it on the half-speed copy"),
-    "the keys change-key moved off before the tracks": (   # G major takes note 40 to 16, an ezbass keyswitch
+    "the keys change-key moved off before the tracks": (   # note 40 goes to 38, 40, then 16, an ezbass keyswitch
         [("preset", "change-key=G major"), ("preset", "diatonic=1"), ("op", "add:pitch=-24")],
         {"signed": True, "map": True},
         "diatonic reads the file's key signatures at each note, and change-key has moved the notes off them: put "

@@ -150,8 +150,9 @@ def _csv_rows(path: Path) -> Iterator[tuple[str, dict, bytes, str | None]]:
             yield meta.get("file") or "", meta, data, problem
 
 
-def _folder_rows(folder: Path) -> Iterator[tuple[str, dict, bytes, str | None]]:
-    """A row per .mid file under ``folder``, and a failed row per subfolder that cannot be listed."""
+def _under(folder: Path) -> tuple[list[Path], dict[Path, OSError]]:
+    """The MIDI files under ``folder``, and each subfolder that cannot be listed with why; refused where there are
+    neither."""
     unlisted: dict[Path, OSError] = {}
 
     def not_listed(e: OSError) -> None:
@@ -161,6 +162,14 @@ def _folder_rows(folder: Path) -> Iterator[tuple[str, dict, bytes, str | None]]:
 
     found = [Path(root, name) for root, _, names in os.walk(folder, onerror=not_listed) for name in names]
     midi = [p for p in found if p.suffix.lower() in (".mid", ".midi") and p.is_file()]
+    if not midi and not unlisted:
+        raise ValueError(f"no .mid or .midi file under {given(folder)}: nothing to index")
+    return midi, unlisted
+
+
+def _folder_rows(folder: Path, midi: list[Path],
+                 unlisted: dict[Path, OSError]) -> Iterator[tuple[str, dict, bytes, str | None]]:
+    """A row per file of ``midi``, and a failed row per subfolder in ``unlisted`` (`_under`)."""
     for path in sorted([*midi, *unlisted]):
         name = path.relative_to(folder).as_posix()
         info = describe(PurePosixPath(name))
@@ -203,12 +212,16 @@ def _check_target(db_path: Path, source: Path, is_csv: bool) -> None:
         raise ValueError(f"{given(target)} is inside the folder it reads: give the index a path outside {given(source)}")
     if db_path.exists() and not (db_path.is_file() and _is_index(db_path)):
         raise ValueError(f"{given(db_path)} exists and is not a pattern library index: move it or give another path")
+    there = next((p for p in db_path.parents if p.exists()), None)
+    if there is not None and not there.is_dir():
+        raise ValueError(f"the index cannot go at {given(db_path)}: {given(there)} is a file, not a folder")
 
 
 def refuse_source(db_path: Path, *, csv_path: Path | None = None, folder: Path | None = None,
                   map_name: str | None) -> Path:
     """The source `build` would index, after its refusals in this order: two sources or none, a map that does not
-    exist, a source that is not there, and a target that is the CSV, is inside the folder, or is a file but no index."""
+    exist, a source that is not there, and a target that is the CSV, is inside the folder, is a file but no index, or
+    is at a path that goes through a file."""
     if (csv_path is None) == (folder is None):
         raise ValueError("index one source: a MidiDb.csv or a folder of .mid files")
     if map_name is not None:
@@ -225,9 +238,9 @@ def build(db_path: Path, *, csv_path: Path | None = None, folder: Path | None = 
     with none), into a fresh ``db_path``, replaced whole on success; its ``meta`` keeps the source's resolved path and
     the map, ``''`` for none. Returns the counts of rows, parsed patterns (``empty``: those of them with no notes),
     failed and duplicate patterns, grooves with chords, and chord files not read. Refused first as `refuse_source`
-    refuses."""
+    refuses, then a ``folder`` with no .mid or .midi file under it and no subfolder that cannot be listed."""
     source, db_path = refuse_source(db_path, csv_path=csv_path, folder=folder, map_name=map_name), Path(db_path)
-    rows = _csv_rows(source) if csv_path else _folder_rows(source)
+    rows = _csv_rows(source) if csv_path else _folder_rows(source, *_under(source))
     db_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = db_path.with_name(f".{db_path.name}.{os.getpid()}.tmp")
     tmp.unlink(missing_ok=True)

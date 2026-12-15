@@ -160,52 +160,6 @@ def test_a_rebuild_is_identical_and_a_failed_build_keeps_the_old_index(csv_index
     assert rows(db) == before and sorted(p.name for p in db.parent.iterdir()) == ["library.sqlite"]
 
 
-def test_the_index_never_replaces_its_source_or_a_file_that_is_not_an_index(csv_index, tmp_path):
-    source, _db, _ = csv_index
-    folder, text, empty = tmp_path / "pack", tmp_path / "notes.txt", tmp_path / "other.sqlite"
-    (folder / "sub").mkdir(parents=True)
-    (folder / "a.mid").write_bytes(TWO_BARS)
-    text.write_text("keep")
-    sqlite3.connect(empty).close()
-    cases = [(source, {"csv_path": source}, "is the CSV it reads"),
-             (folder / "sub" / "x.sqlite", {"folder": folder}, "inside the folder it reads"),
-             (text, {"csv_path": source}, "exists and is not a pattern library index"),
-             (empty, {"folder": folder}, "exists and is not a pattern library index")]
-    for db, kwargs, message in cases:
-        with pytest.raises(ValueError, match=message):
-            build(db, map_name="gm", **kwargs)
-    assert (text.read_text(), empty.stat().st_size, sorted(p.name for p in folder.rglob("*"))) == ("keep", 0, ["a.mid", "sub"])
-
-
-def test_build_refusals(tmp_path):
-    with pytest.raises(ValueError, match="index one source: a MidiDb.csv or a folder of .mid files"):
-        build(tmp_path / "x.sqlite", map_name="gm")
-    with pytest.raises(FileNotFoundError, match="no folder at"):
-        build(tmp_path / "x.sqlite", folder=tmp_path / "missing", map_name="gm")
-    with pytest.raises(ValueError, match="no note map 'sd3'"):
-        build(tmp_path / "x.sqlite", folder=tmp_path, map_name="sd3")
-
-
-@pytest.mark.parametrize(("source", "map_name", "target", "said"), [
-    ({}, "sd3", "plain", "index one source"),
-    ({"folder": "gone"}, "sd3", "plain", "no note map 'sd3'"),
-    ({"folder": "gone"}, "gm", "plain", "no folder at "),
-    ({"csv_path": "gone.csv"}, "gm", "plain", "no CSV file at "),
-    ({"csv_path": "MidiDb.csv"}, "gm", "MidiDb.csv", "is the CSV it reads"),
-    ({"folder": "lib"}, "gm", "lib/plain", "is inside the folder it reads"),
-], ids=["no source before a map that does not exist", "the map before a source that is not there",
-        "a folder that is not there before a target that is no index", "so a CSV",
-        "the CSV as its target before a target that is no index", "a target inside the folder before one that is no index"])
-def test_of_two_refusals_one_input_reaches_build_gives_the_earlier(tmp_path, source, map_name, target, said):
-    """Each target named is a file that is no index: the last refusal, which each case also reaches."""
-    (tmp_path / "lib").mkdir()
-    for name in ("plain", "lib/plain", "MidiDb.csv"):
-        (tmp_path / name).write_text("keep")
-    with pytest.raises((ValueError, OSError)) as caught:
-        build(tmp_path / target, map_name=map_name, **{k: tmp_path / v for k, v in source.items()})
-    assert said in str(caught.value) and "exists and is not a pattern library index" not in str(caught.value)
-
-
 def test_a_csv_with_a_byte_order_mark_reads(tmp_path):
     lines = [csv_row("a.mid", "G", "V", "Rock", "4/4", "120", True, "0.5", "0.5", TWO_BARS)]
     source = write_csv(tmp_path / "bom" / "MidiDb.csv", lines, encoding="utf-8-sig")

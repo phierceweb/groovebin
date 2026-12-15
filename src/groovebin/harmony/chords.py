@@ -55,6 +55,8 @@ def pitch_name(pitch: int) -> str:
 def refuse_narrow(register: tuple[int, int]) -> None:
     """Refuse a register that does not hold every pitch class: one of fewer than 12 notes, its ends included, or upside
     down."""
+    if register[1] < register[0]:
+        raise ValueError(f"a register of {register[0]}-{register[1]} is upside down: its low note is above its high note")
     if register[1] - register[0] < 11:
         raise ValueError(f"a register of {register[0]}-{register[1]}: a register holds 12 notes or more")
 

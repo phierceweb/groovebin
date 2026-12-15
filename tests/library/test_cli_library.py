@@ -121,7 +121,7 @@ def test_search_like_takes_the_limit_as_search_does(tmp_path, capsys, given, hea
 
 @pytest.mark.parametrize("case", ["no CSV", "a CSV that is a folder", "no folder", "a folder that is a file",
                                   "the target is the CSV", "the target is inside the folder",
-                                  "the target is a file but no index"])
+                                  "the target is a file but no index", "the target is in a file"])
 def test_an_index_refused_prints_nothing_before_its_refusal(tmp_path, capsys, monkeypatch, case):
     (tmp_path / "lib").mkdir()
     (tmp_path / "plain").write_text("keep")
@@ -138,10 +138,24 @@ def test_an_index_refused_prints_nothing_before_its_refusal(tmp_path, capsys, mo
         "the target is a file but no index": (["lib"], "plain",
                                               "plain exists and is not a pattern library index: move it or give "
                                               "another path"),
+        "the target is in a file": (["lib"], "plain/new/x.db",
+                                    "the index cannot go at plain/new/x.db: plain is a file, not a folder"),
     }[case]
     monkeypatch.chdir(tmp_path)
     assert main(["index", *source, "--db", db]) == 1
     assert capsys.readouterr() == ("", f"groovebin: {said}\n")
+
+
+def test_index_on_a_folder_with_no_midi_file_fails_and_the_index_already_there_still_answers(tmp_path, capsys):
+    db = tmp_path / "library.sqlite"
+    assert run(capsys, "index", folder(tmp_path), "--map", "addictive-drums-2", "--db", db)[0] == 0
+    found = run(capsys, "search", "--db", db)
+    assert found[0] == 0 and found[1].startswith("2 pattern(s)\n")
+    (tmp_path / "none").mkdir()
+    assert run(capsys, "index", tmp_path / "none", "--db", db) == (
+        1, f"indexing the .mid files under {tmp_path / 'none'}\n",
+        f"groovebin: no .mid or .midi file under {tmp_path / 'none'}: nothing to index\n")
+    assert run(capsys, "search", "--db", db) == found
 
 
 def test_the_changelog_says_an_index_refused_prints_nothing_first_as_the_test_above_checks():

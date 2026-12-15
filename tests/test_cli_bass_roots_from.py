@@ -87,7 +87,7 @@ def no_bars_index(tmp_path):
     (("--low", "H2"), "groovebin: 'H2' is not a note"),
     (("--library", "LIBRARY", "--low", "H2"), "groovebin: 'H2' is not a note"),
     (("--library", "CHORDS", "--low", "E2", "--high", "D3"), "groovebin: a register of 40-50: a register holds 12"),
-    (("--library", "CHORDS", "--low", "G9", "--high", "C-1"), "groovebin: a register of 127-0: a register holds 12"),
+    (("--library", "CHORDS", "--low", "G9", "--high", "C-1"), "groovebin: a register of 127-0 is upside down"),
     (("--library", "CHORDS", "--seed", "-1"), "groovebin: seed -1: a seed is 0 or more"),
 ], ids=["the keyswitch register", "the keyswitch register from a library", "a missing index",
         "an index with no bars for the meter", "--library with --approach", "--library with --push",

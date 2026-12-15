@@ -506,7 +506,9 @@ and is left out of searches. The report names the first five such rows by file n
 the line after them gives, after its first colon, the command that lists every one: `search --failed`, with `--db`
 where the index was given one. A path in it that holds a character that does not print is shown in quotes as `repr`
 writes it, which a shell does not read: retype it. A pattern with no notes is indexed, counted in the report and left
-out of searches. A folder that cannot be listed at all fails the build.
+out of searches. A folder that cannot be listed at all fails the build. A folder with no `.mid` or `.midi` file under
+it, and no subfolder that cannot be listed, is refused, and an index already there is left as it was. An index path
+that goes through a file is refused, naming the file.
 
 A folder's patterns are labelled from their paths:
 

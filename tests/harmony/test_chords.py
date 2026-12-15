@@ -179,7 +179,9 @@ def test_a_pitch_ends_inside_a_register_of_12_notes_or_more_and_a_smaller_or_ups
         if held < 12:
             with pytest.raises(ValueError) as caught:
                 into_register(pitch, (low, high))
-            assert str(caught.value) == f"a register of {low}-{high}: a register holds 12 notes or more"
+            assert str(caught.value) == (f"a register of {low}-{high} is upside down: its low note is above its high note"
+                                         if high < low else
+                                         f"a register of {low}-{high}: a register holds 12 notes or more")
             reached.add("upside down" if high < low else "under 12 notes")
             continue
         got = into_register(pitch, (low, high))
@@ -190,9 +192,16 @@ def test_a_pitch_ends_inside_a_register_of_12_notes_or_more_and_a_smaller_or_ups
     assert reached == {"upside down", "under 12 notes", "inside", "from above", "from below", "12 notes exactly", "more"}
 
 
-@pytest.mark.parametrize("register", [(40, 50), (50, 40), (40, 40), (-5, 5)])
-def test_refuse_narrow_refuses_a_register_of_fewer_than_12_notes_or_upside_down(register):
+@pytest.mark.parametrize(("register", "said"), [
+    ((40, 50), "a register of 40-50: a register holds 12 notes or more"),
+    ((40, 40), "a register of 40-40: a register holds 12 notes or more"),
+    ((-5, 5), "a register of -5-5: a register holds 12 notes or more"),
+    ((41, 40), "a register of 41-40 is upside down: its low note is above its high note"),
+    ((50, 40), "a register of 50-40 is upside down: its low note is above its high note"),
+    ((127, 0), "a register of 127-0 is upside down: its low note is above its high note"),
+])
+def test_refuse_narrow_refuses_a_register_of_fewer_than_12_notes_or_upside_down(register, said):
     with pytest.raises(ValueError) as caught:
         refuse_narrow(register)
-    assert str(caught.value) == f"a register of {register[0]}-{register[1]}: a register holds 12 notes or more"
+    assert str(caught.value) == said
     refuse_narrow((40, 51))
