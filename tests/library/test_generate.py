@@ -1,5 +1,7 @@
 import random
+import sqlite3
 from collections import Counter
+from contextlib import closing
 from dataclasses import replace
 
 import pytest
@@ -7,7 +9,8 @@ from library_fixture import index as fixture_index
 from smf_bytes import EOT, csv_row, pattern_file, smf, write_csv
 
 from groovebin.events import Note
-from groovebin.library.generate import families, generate, humanise, load_pool, onsets, parse_meter, phrase, phrase_song
+from groovebin.library.generate import Bar, carried, families, generate, humanise, load_pool, onsets, parse_meter, phrase, phrase_song
+from groovebin.library.groove import VOICES, sidesticks, voices
 from groovebin.library.index import build
 from groovebin.maps import translate
 from groovebin.midi import read, write
@@ -105,6 +108,81 @@ def test_kick_and_snare_onsets_come_from_the_rows_map():
     assert onsets(notes, 16, addictive) == 1 | 1 << 16 + 8 | 1 << 16 + 10
     assert onsets(notes, 16, gm) == 1 | 1 << 16 + 8
     assert onsets([Note(BAR - 100, 1, 10, KICK, 1)], 16, addictive) == 0
+
+
+def test_a_kick_or_snare_that_rounds_onto_the_bars_end_is_carried_to_the_next_downbeat():
+    """Half a sixteenth before the bar's end rounds onto it; a tick earlier is the bar's last step."""
+    gm, edge = families("gm"), BAR - 120
+    for pitch, bit in ((KICK, 1), (SNARE, 2)):
+        assert carried([Note(edge, 1, 10, pitch, 1)], 16, gm) == bit and onsets([Note(edge, 1, 10, pitch, 1)], 16, gm) == 0
+        assert carried([Note(BAR - 1, 1, 10, pitch, 1)], 16, gm) == bit
+        assert carried([Note(edge - 1, 1, 10, pitch, 1)], 16, gm) == 0
+    assert onsets([Note(edge - 1, 1, 10, KICK, 1)], 16, gm) == 1 << 15
+    assert carried([Note(edge, 1, 10, KICK, 1), Note(BAR - 7, 1, 10, SNARE, 1), Note(0, 1, 10, KICK, 1)], 16, gm) == 3
+    assert carried([Note(edge, 1, 10, HAT, 1), Note(BAR - 7, 1, 10, 37, 1)], 16, gm) == 0
+    assert carried([Note(3 * 960 - 120, 1, 10, KICK, 1)], 12, gm) == 1
+
+
+def test_a_pool_bar_holds_what_it_plays_onto_the_next_line(tmp_path):
+    early = pattern_file(960, [(0, KICK, 100, 120), (BAR - 10, KICK, 100, 120), (BAR, KICK, 100, 120), (2 * BAR - 10, SNARE, 90, 120)])
+    rows = [csv_row("g/early.mid", "Grooves", "Verse 01", "Rock", "4/4", "120", True, "0.5", "0.7", early)]
+    db = tmp_path / "lib.sqlite"
+    build(db, csv_path=write_csv(tmp_path / "lib" / "MidiDb.csv", rows), map_name="addictive-drums-2")
+    first, second = load_pool(db, sig=(4, 4)).bars
+    assert (first.carried, second.carried) == (1, 2) and (first.onsets, second.onsets) == (1, 1)
+
+
+@pytest.mark.parametrize("sig", [(3, 4), (6, 8)])
+def test_a_pool_bar_and_a_fill_are_read_in_their_own_meter(tmp_path, sig):
+    """Bars of 12 sixteenths under `gm`: a groove of two and a fill of one, each with a stroke just ahead of its end."""
+    bar, meter = 3 * 960, f"{sig[0]}/{sig[1]}"
+    groove = [(0, KICK, 100, 120), (4 * 240, 37, 90, 120), (bar - 10, 37, 90, 120),
+              (bar, KICK, 100, 120), (bar + 6 * 240, SNARE, 90, 120), (2 * bar - 10, KICK, 100, 120)]
+    fill = [(0, KICK, 100, 120), (3 * 240, SNARE, 90, 120), (5 * 240, 37, 90, 120), (bar - 10, KICK, 100, 120)]
+    rows = [csv_row(f"g/{name}.mid", "Grooves", variant, "Rock", meter, "120", beat, "0.5", "0.7", pattern_file(960, notes, sig))
+            for name, variant, beat, notes in (("three", "Verse 01", True, groove), ("fill", "Fills 01", False, fill))]
+    db = tmp_path / "lib.sqlite"
+    build(db, csv_path=write_csv(tmp_path / "lib" / "MidiDb.csv", rows), map_name="gm")
+    pool = load_pool(db, sig=sig, fills=True)
+    assert [(b.sidestick, b.carried, b.onsets) for b in (*pool.bars, *pool.fills)] == [
+        (1 << 4, 2, 1), (0, 1, 1 | 1 << 12 + 6), (1 << 5, 1, 1 | 1 << 12 + 3)]
+
+
+def test_each_pool_bar_is_read_by_its_own_patterns_map(tmp_path):
+    """The same notes under two maps in one pool. Of the two, `addictive-drums-2` calls 37 a snare and 42 a sidestick,
+    and `gm` calls 35 a kick and 37 a sidestick; 34 is a snare to the `drum-kit-designer` maps and to neither of these."""
+    notes = [(0, 35, 100, 120), (4 * 240, 37, 90, 120), (8 * 240, 42, 90, 120), (10 * 240, 34, 90, 120), (BAR - 10, 42, 90, 120),
+             (BAR, KICK, 100, 120), (2 * BAR - 10, 35, 100, 120)]
+    rows = [csv_row(f"g/{name}.mid", "Grooves", name, "Rock", "4/4", "120", True, "0.5", "0.7", pattern_file(960, notes))
+            for name in ("Verse 01", "Verse 02")]
+    db = tmp_path / "lib.sqlite"
+    build(db, csv_path=write_csv(tmp_path / "lib" / "MidiDb.csv", rows), map_name="gm")
+    with closing(sqlite3.connect(db)) as con, con:
+        con.execute("UPDATE beats SET map = 'addictive-drums-2' WHERE variant = 'Verse 02'")
+    read_as = {bars[0].map: [(b.sidestick, b.carried, b.onsets) for b in bars] for bars in load_pool(db, sig=(4, 4)).patterns.values()}
+    assert read_as == {"gm": [(1 << 4, 0, 1), (0, 1, 1)], "addictive-drums-2": [(1 << 8, 2, 1 << 16 + 4), (0, 0, 1)]}
+
+
+def test_a_bar_given_neither_plays_nothing_onto_the_next_line_and_holds_no_sidestick():
+    bar = Bar("k", "k", 0, 1, (), 1, None, "gm")
+    assert (bar.carried, bar.sidestick) == (0, 0)
+
+
+@pytest.mark.parametrize("name", ["gm", "addictive-drums-2", "drum-kit-designer", "drum-kit-designer-brushes"])
+def test_a_maps_sidesticks_are_the_notes_of_the_snares_voice_it_does_not_call_snare(name):
+    in_voice = {note for note, voice in voices(name).items() if voice == VOICES.index("snare")}
+    assert sidesticks(name) == in_voice - families(name)[1] and sidesticks(name)
+
+
+def test_a_pool_bar_holds_its_sidestick_steps_apart_from_its_onsets_and_one_played_onto_the_next_line_as_a_snare(tmp_path):
+    side = pattern_file(960, [(0, KICK, 100, 120), (4 * 240, SIDESTICK, 90, 120), (BAR - 10, SIDESTICK, 90, 120),
+                              (BAR + 12 * 240 + 100, SIDESTICK, 90, 120), (BAR + 8 * 240, SNARE, 90, 120)])
+    rows = [csv_row("g/side.mid", "Grooves", "Verse 01", "Rock", "4/4", "120", True, "0.5", "0.7", side)]
+    db = tmp_path / "lib.sqlite"
+    build(db, csv_path=write_csv(tmp_path / "lib" / "MidiDb.csv", rows), map_name="addictive-drums-2")
+    first, second = load_pool(db, sig=(4, 4)).bars
+    assert (first.sidestick, first.carried, first.onsets) == (1 << 4, 2, 1)
+    assert (second.sidestick, second.carried, second.onsets) == (1 << 12, 0, 1 << 16 + 8)
 
 
 def test_every_bar_is_a_pool_bar_and_follows_the_last_picks_successor(pool):

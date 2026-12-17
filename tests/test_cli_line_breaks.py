@@ -59,6 +59,7 @@ CASES = {
     "search --failed": lambda n: ["search", "--failed", "--db", n.db],
     "index": lambda n: ["index", n.lib, "--map", "gm", "--db", n.db2],
     "generate": lambda n: ["generate", "--db", n.db, "--meter", "4/4", "--bars", "1", "--seed", "1", "-o", n.o],
+    "generate --follow": lambda n: ["generate", "--follow", n.r, "--db", n.db, "--seed", "1", "-o", n.o],
     "anchors": lambda n: ["anchors", n.r, "--map", "gm"],
     "tempo": lambda n: ["tempo", n.f],
     "tempo --set": lambda n: ["tempo", n.f, "--set", "100@1", "-o", n.o],
@@ -99,6 +100,10 @@ CASES = {
     "refused: roots --track": lambda n: ["roots", n.b, "--track", "9"],
     "refused: bass --drum-track": lambda n: ["bass", "--drums", n.r, "--drum-map", "gm", "--chords", "C", "--drum-track",
                                              "9", "-o", n.o],
+    "refused: generate --follow-track": lambda n: ["generate", "--follow", n.r, "--follow-track", "9", "-o", n.o],
+    "refused: generate --follow with no notes": lambda n: ["generate", "--follow", n.empty, "-o", n.o],
+    "refused: generate --follow a missing file": lambda n: ["generate", "--follow", n.missing, "-o", n.o],
+    "refused: generate --follow a lane": lambda n: ["generate", "--follow", n.inner, "--meter", "4/4", "-o", n.o],
     "refused: --roots-from with no notes": lambda n: ["bass", "--drums", n.r, "--drum-map", "gm", "--roots-from",
                                                       n.empty, "-o", n.o],
     "refused: index --csv": lambda n: ["index", "--csv", n.csv, "--map", "gm", "--db", n.db2],
@@ -116,7 +121,8 @@ NAMED = {   # a refusal that names a file from the command line by the name stdo
     "refused: analyze --drum-track": lambda n: n.r.name, "refused: --roots-from with no notes": lambda n: n.empty.name,
     "refused: analyze --track": lambda n: n.b.name, "refused: key --track": lambda n: n.b.name,
     "refused: anchors --track": lambda n: n.r.name, "refused: roots --track": lambda n: n.b.name,
-    "refused: bass --drum-track": lambda n: n.r.name,
+    "refused: bass --drum-track": lambda n: n.r.name, "refused: generate --follow-track": lambda n: n.r.name,
+    "refused: generate --follow with no notes": lambda n: n.empty.name,
 }
 
 
@@ -132,7 +138,8 @@ def outcome(capsys, root, brk, case):
     """The case's exit status, stdout and stderr, the file name ``NAMED`` gives, its arguments as typed, every name the
     index it reads holds, and the positions of the arguments that are paths."""
     n, names = world(root, brk), set()
-    if case in ("index", "search", "search --failed", "show", "generate", "refused: --like with no map", "refused: show",
+    if case in ("index", "search", "search --failed", "show", "generate", "generate --follow",
+                "refused: --like with no map", "refused: show",
                 "refused: --like a missing file"):
         assert run(capsys, "index", typed(n.lib), "--map", "gm", "--db", typed(n.db))[0] == 0
         with sqlite3.connect(n.db) as con:

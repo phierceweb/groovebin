@@ -663,6 +663,8 @@ print, and says so.
     groovebin generate --meter 4/4 --bars 16 --fills --role verse -o verse.mid
     groovebin generate --meter 4/4 --bars 16 --role verse -o verse.mid \
         --rhythm "kick=..x.....x.......|x.......x.x...x. snare=....x.......x..."
+    groovebin generate --follow bass.mid --follow-map ezbass --role verse --fills -o verse.mid
+    groovebin generate --follow "x-x-x-x-x-x-....|x---....x-x-x-x-" --meter 4/4 --bars 8 --strike -o verse.mid
 
 Writes a drum phrase picked bar by bar from the library: a picker over real bars, not a model. The
 first bar starts a pattern; each next bar has the kick and snare onsets (the notes each pattern's drum
@@ -670,7 +672,7 @@ map calls kick and snare, on a sixteenth grid) nearest those of the bar that fol
 its own pattern. With `--fills`, every fourth bar is the fill bar nearest the groove bar it replaces; a
 fill whose last bar is only a landing gives the bar before it. Timing moves up to 5 ticks and velocity
 up to 6, and each note ends by the next note of its pitch, so a reader pairs every note-off with its own
-note. The file holds the first pick's tempo and the meter, at 960 PPQ.
+note. The file holds the first pick's tempo, or a `--follow` file's own, and the meter, at 960 PPQ.
 
 `--rhythm` picks the bars another way: to a kick and a snare you type, as lanes the way `search --rhythm`
 reads them — a step per sixteenth, `|` between bars, each bar the meter's length, a lane of one bar playing in
@@ -681,6 +683,40 @@ the last pick in its own pattern — counts as one step, so one pattern plays in
 fits; among equal sequences a pattern starts on its first bar, and the seed decides the rest. The bars bring
 their own hands, velocities and timing. With `--fills`, every fourth bar is still the fill nearest the groove
 bar it replaces. The listing adds how many bars are exact, the steps off and the changes of pattern.
+
+`--follow` picks the bars to sit with a riff: a bass or guitar part's rhythm, from a `.mid` file or typed as one
+lane. In a lane each character is a sixteenth: `x` a note starting, `-` a note still sounding, `.` silence, with `|`
+between bars, each bar the meter's length. In a file a note sounds from the sixteenth its start rounds to up to the
+sixteenth its end rounds to, and for one at least.
+
+- A rest is silence in the riff for an eighth note or longer, counted across bar lines; the time before its first bar
+  and after its last is silent.
+- An entry is a riff note that starts where a rest ends.
+- A conflict is a kick in a rest, a snare in a rest, or an entry with neither a kick nor a snare on its sixteenth. A bar
+  the riff is silent all through asks nothing: it has no conflict, and is not counted as a bar with a rest.
+- A kick or a snare counts on the sixteenth nearest its start, so one played just ahead of a bar line counts in the
+  bar after it, not its own; a sidestick counts as a snare.
+
+The phrase is the sequence of bars with the fewest conflicts, where a change of pattern, as `--rhythm` counts one,
+adds one. Of equal sequences it is the one that enters the fewest patterns past their first bar, and then the seed's.
+With `--fills`, every fourth bar is the fill that leaves the phrase the fewest conflicts, and of those the one nearest
+the groove bar it replaces; the groove bars are those picked without `--fills`. No bar is edited to fit: the listing
+counts the kicks and snares in a rest, the entries met and the changes of pattern, and names each bar with a conflict.
+The counts are of the patterns as the library holds them: the timing each note is then given can write a stroke
+near midway between two sixteenths on either one.
+
+`--strike` is for a riff the drums should hit, such as a bassline built on the kick. A miss is a sixteenth with a kick
+or a snare where no riff note starts, or a riff note that starts with neither; a bar where no riff note starts has
+none. Of the sequences with the fewest conflicts and changes of pattern, added up, `--strike` takes the one with the
+fewest misses, before any other tie is broken, and so too of the fills that leave the fewest conflicts. The listing
+adds the misses.
+
+A file's riff runs from bar 1 to the bar its last note starts in, or to the next bar where that start rounds onto the
+bar line, and is refused where the meter changes inside it. Every note is the riff's unless `--follow-track` names the tracks to read, or `--follow-map` the bass map whose
+keyswitches to leave out. `--meter` may be left out with a file, whose own is then used, 4/4 where it names none; one
+that is given must be the file's. The phrase takes the file's tempo changes up to its end, and no tempo from a file
+with none. `--bars` may be left out with any riff and is then the riff's length; a longer one repeats the riff, and a
+shorter one cuts it. `--follow` and `--rhythm` do not go together.
 
 Bars from different patterns can join awkwardly, and two options, both off unless given, smooth the joins:
 
@@ -698,14 +734,18 @@ the same seed, options and index give the same file. Patterns need a drum map (`
 
 | Flag | |
 |---|---|
-| `--meter N/D` | the phrase's meter; patterns with any bar in another meter are left out (required) |
-| `--bars N` | the phrase's length, 1–4096 (required) |
+| `--meter N/D` | the phrase's meter; patterns with any bar in another meter are left out (required, but with a `--follow` file) |
+| `--bars N` | the phrase's length, 1–4096 (required, but with `--follow`) |
 | `-o`, `--out FILE` | the file to write (required) |
 | `--category TEXT` | whole value, any case |
 | `--role ROLE` | intro, verse, pre-chorus, chorus, bridge or outro |
 | `--tempo RANGE` | as `groovebin search` takes it |
 | `--intensity RANGE` | as `groovebin search` takes it |
 | `--rhythm LANES` | pick the bars that play this typed kick and snare, staying on one pattern while it fits |
+| `--follow FILE\|LANE` | pick the bars that sit with this riff, a `.mid` file or a typed lane |
+| `--follow-track N` | read only this track of the `--follow` file, from 1 (repeatable) |
+| `--follow-map MAP` | the bass map the `--follow` file's notes follow; its keyswitches are not riff notes |
+| `--strike` | with `--follow`, among phrases that sit with the riff equally, the one with the fewest misses |
 | `--fills` | every fourth bar from a fill pattern |
 | `--crash` | a crash on the downbeat after each fill |
 | `--level` | level each bar's velocities to the phrase's kick and snare median |

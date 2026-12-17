@@ -72,6 +72,14 @@ def test_follow_with_no_notes_to_read_chords_from_is_refused():
     assert str(caught.value) == "no chords to read from the notes: give --chords"
 
 
+def test_chords_given_as_empty_text_are_chords_given_and_refused_where_the_notes_hold_chords_to_read():
+    line = song(Part(PPQ, C_MAJOR))
+    assert transform_song(line, FOLLOW, tracks=[0]).chords
+    with pytest.raises(ValueError) as caught:
+        transform_song(line, FOLLOW, tracks=[0], chords="")
+    assert str(caught.value) == '--chords: a chart with no chords: give chords, e.g. "Am F C G" or "| Am | F G |"'
+
+
 def test_a_last_note_ending_at_tick_1_fills_one_bar_when_a_bar_is_one_tick():
     """At PPQ 1 a 1/4 bar is one tick, so a note ending at tick 1 sounds in bar 1 alone and one ending at 2 in bar 2."""
     one_tick_bars = Event(0, bytes([0xFF, 0x58, 4, 1, 2, 24, 8]))

@@ -3,6 +3,30 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [0.14.0] — 2026-12-17
+
+### Added
+- `generate --follow` picks the drum bars that sit with a riff, read from a `.mid` file (`--follow-track`,
+  `--follow-map`) or typed as a lane: the fewest kicks and snares in its rests and entries with neither, a change of
+  pattern counting as one. A kick or snare played just ahead of a bar line counts in the next bar, and a sidestick
+  as a snare. The listing says what is left.
+- `generate --strike` takes, among phrases that sit with the riff equally, the one whose kick and snare are nearest its
+  notes.
+- `library.riff`: a riff as bars of sixteenths (`RiffBar`, `riff_bars`, `parse_lane`), what it asks of each bar
+  (`Asks`, `asks`, `Conflicts` with `Conflicts.total`, `conflicts`, `misses`), drum bars picked to it (`pick_riff`,
+  `Fit` with `Fit.kicks`, `Fit.snares` and `Fit.met`, `fit`), and the rule's two numbers, `REST_STEPS` and `CHANGE`.
+- `library.drum_picker.least_cost`: the cheapest sequence of a pool's bars, given each bar's cost at each place.
+- `library.generate.Bar.carried` and `Bar.sidestick`: whether a pool bar plays a kick or a snare onto the next bar's
+  line, and its sidestick's steps; `library.generate.carried`, which reads the first from a bar's notes;
+  `library.groove.sidesticks`, the notes a drum map calls sidestick.
+
+### Changed
+- `generate` without `--meter` or `--bars` exits 1 with its own message, in place of argparse's usage and exit 2; both
+  may be left out with a `--follow` file, and `--bars` with a typed lane.
+- `generate --s` and `--fo` no longer stand for `--seed` and `--force`: `--strike` and `--follow` begin the same way.
+- `search --like` and `feel --from` read a pattern id too long to be a file's name as an id, where on Python 3.12 and
+  3.13 they answered "File name too long".
+
 ## [0.13.0] — 2026-12-15
 
 ### Changed

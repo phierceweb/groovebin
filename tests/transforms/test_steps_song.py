@@ -47,6 +47,13 @@ def test_the_key_is_the_text_given():
     assert (got.keys, got.key_from) == (Scale(9, "minor"), "given")
 
 
+@pytest.mark.parametrize("given", [[("preset", "diatonic=1")], [("preset", "follow=| F |"), ("preset", "diatonic=1")]])
+def test_a_key_given_as_empty_text_is_a_key_given_and_refused_as_no_key(given):
+    with pytest.raises(ValueError) as caught:
+        transform_song(song(Part(PPQ, C_MAJOR)), steps(*given), tracks=[0], key="")
+    assert str(caught.value) == "'' is not a key: a note and a scale, such as A minor or F# dorian"
+
+
 def test_without_a_key_given_the_key_is_the_files_signatures_from_every_track_each_point_once():
     signed = song(Part(PPQ, C_MAJOR, [signature(0, 0, True), signature(BAR, 1, False)]),
                   Part(PPQ, [], [signature(0, 0, True)]))

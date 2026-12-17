@@ -1,10 +1,14 @@
-# groovebin
+# <img src="https://raw.githubusercontent.com/phierceweb/groovebin/main/.github/images/icon.png" alt="" width="32" height="32" align="absmiddle"> groovebin
 
 [![PyPI](https://img.shields.io/pypi/v/groovebin)](https://pypi.org/project/groovebin/) · [Project page](https://phierceweb.com/projects/groovebin/)
 
 A drum groove programmed for one kit plays the wrong sounds on another, a folder of thousands of patterns can
 only be browsed by file name, and a bassline has to be written against the drums by hand. groovebin does these
 jobs on the MIDI files themselves, in Python, with no DAW or plug-in installed or running.
+
+![A one-bar grid of kick, snare and hands, above the groovebin search command that spells out the same strokes and the five patterns it found.](https://raw.githubusercontent.com/phierceweb/groovebin/main/.github/images/rhythm-search.png)
+
+<sub>The first bar of Logic's Pop Rock drummer style, and the five styles nearest to it in rhythm out of the twenty acoustic ones. The number is the distance, so 0.0 is Pop Rock itself. The rows here leave out the meter, tempo and type.</sub>
 
 It reads and writes Standard MIDI Files and keeps every event in them. It translates notes between instrument
 maps, so a groove made for one kit plays on another: General MIDI drums, Addictive Drums 2, Logic's Drum Kit
@@ -43,6 +47,7 @@ Needs Python 3.12 or newer.
     groovebin search --role verse --meter 4/4 --tempo 90-110
     groovebin generate --meter 4/4 --bars 16 --fills --role verse -o verse.mid
     groovebin generate --meter 4/4 --bars 8 --rhythm "kick=x.......x.x..... snare=....x.......x..." -o beat.mid
+    groovebin generate --follow bassline.mid --role verse -o verse.mid
     groovebin search --like 3f2a9c --beat
     groovebin anchors groove.mid --map addictive-drums-2
     groovebin feel programmed.mid --from played.mid --map gm -o felt.mid

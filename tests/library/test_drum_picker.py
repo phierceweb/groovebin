@@ -1,13 +1,15 @@
 """Drum bars picked to a typed kick and snare: the nearest real bars, one pattern kept in its own order."""
 
 import random
+from dataclasses import replace
+from functools import partial
 from itertools import product
 
 import pytest
 from smf_bytes import csv_row, pattern_file, write_csv
 
 from groovebin.library.drum_picker import pick_drums
-from groovebin.library.generate import Bar, Pool, load_pool
+from groovebin.library.generate import Bar, Pool, generate, load_pool
 from groovebin.library.groove import Bar as Lanes
 from groovebin.library.groove_text import parse_rhythm
 from groovebin.library.index import build
@@ -126,3 +128,60 @@ def test_the_picks_cost_no_more_than_any_other_sequence():
         assert score(small, [p.bar for p in got], targets, care) == best, case
         assert [p.distance for p in got] == [((p.bar.onsets ^ targets[k % len(targets)]) & care).bit_count()
                                              for k, p in enumerate(got)]
+
+
+def without(pool, field):
+    """``pool`` with ``field`` at 0 in every bar and every fill."""
+    return replace(pool, patterns={key: tuple(replace(b, **{field: 0}) for b in bars) for key, bars in pool.patterns.items()},
+                   fills=tuple(replace(f, **{field: 0}) for f in pool.fills))
+
+
+def read_without(got, field):
+    return [replace(p, bar=replace(p.bar, **{field: 0}), replaces=p.replaces and replace(p.replaces, **{field: 0})) for p in got]
+
+
+@pytest.mark.parametrize("field", ["carried", "sidestick"])
+def test_what_a_bar_plays_onto_the_next_line_and_its_sidestick_change_no_pick_made_without_a_riff(field):
+    """The same pool with ``field`` and without: the bars, the fills, the distances and the bars replaced, by a typed
+    rhythm on each choice of lanes and by `generate`."""
+    for case in range(300):
+        rng = random.Random(case)
+
+        def drawn(key, count, rng=rng):
+            return tuple(Bar(key, key, i, count, (), rng.getrandbits(4), 120.0, "gm", rng.getrandbits(2), rng.getrandbits(2))
+                         for i in range(count))
+
+        full = Pool((1, 8), {f"p{p}": drawn(f"p{p}", rng.randint(1, 3)) for p in range(4)},
+                    tuple(drawn(f"fill {i}", 1)[0] for i in range(4)), 0)
+        rhythm, voices = [Lanes(2, rng.getrandbits(2), rng.getrandbits(2), 0)], ((0,), (1,), (0, 1))[case % 3]
+        for fills in (False, True):
+            for pick in (partial(pick_drums, rhythm=rhythm, voices=voices), generate):
+                got, plain = (pick(pool, 9, random.Random(case), fills=fills) for pool in (full, without(full, field)))
+                assert read_without(got, field) == plain, (case, fills, pick)
+
+
+class Unshuffled(random.Random):
+    """Bars favoured in the order the pool holds them."""
+
+    def shuffle(self, x):
+        pass
+
+
+def test_two_sequences_equal_in_every_part_are_chosen_between_alike_whatever_their_bars_play_onto_the_next_line():
+    """`first`, `second`, `last` costs two changes; `pair`'s two bars, the second a step off, then `last` costs a step
+    and a change. Neither enters a pattern past its first bar, and the places of the bars entered add up alike in the
+    order favoured: 1 + 2 + 0 and 3 + 0."""
+    def bars(key, *kicks):
+        return tuple(Bar(key, key, i, len(kicks), (), mask(*k), 120.0, "gm") for i, k in enumerate(kicks))
+
+    typed = [Lanes(16, mask(*steps), 0, 0) for steps in ((0, 4, 8), (1, 5, 9), (2, 6, 10))]
+    plain = Pool((4, 4), {"last": bars("last", (2, 6, 10)), "first": bars("first", (0, 4, 8)), "second": bars("second", (1, 5, 9)),
+                          "pair": bars("pair", (0, 4, 8), (1, 5, 9, 13))}, (), 0)
+    got = set()
+    for second, pair in product(range(4), repeat=2):
+        carries = {("second", 0): second, ("pair", 1): pair}
+        pool = replace(plain, patterns={key: tuple(replace(b, carried=carries.get((key, b.index), 0)) for b in own)
+                                        for key, own in plain.patterns.items()})
+        picked = pick_drums(pool, 3, Unshuffled(), rhythm=typed, voices=(0, 1))
+        got.add(tuple((p.bar.key, p.bar.index) for p in picked))
+    assert len(got) == 1 and got < {(("first", 0), ("second", 0), ("last", 0)), (("pair", 0), ("pair", 1), ("last", 0))}

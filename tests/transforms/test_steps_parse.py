@@ -64,6 +64,26 @@ def test_follow_after_a_step_that_moved_the_notes_is_refused(first, moved):
         "on the copy")
 
 
+@pytest.mark.parametrize("before, moved", [
+    ([("op", "add:position=1/16"), ("preset", "legato"), ("op", "add:pitch=2")], "add:position"),
+    ([("op", "add:pitch=2"), ("preset", "legato"), ("op", "add:velocity=10")], "add:pitch"),
+    ([("op", "add:velocity=10"), ("op", "add:pitch=2"), ("op", "add:position=1/16")], "add:pitch"),
+    ([("preset", "reverse-position"), ("preset", "half-speed")], "reverse-position"),
+    ([("op", "add:pitch=2"), ("preset", "reverse-position")], "add:pitch"),
+    ([("preset", "reverse-position"), ("op", "add:pitch=2")], "reverse-position")])
+def test_of_the_steps_before_a_follow_the_first_that_moved_the_notes_is_the_one_named(before, moved):
+    assert refusal(lambda: refuse_follow_order(steps(*before, ("preset", "follow=| Am |")), key_given=False)) == (
+        f"follow reads the chords the notes were played over, and {moved} has moved them: put follow first, or run it "
+        "on the copy")
+
+
+def test_a_humanize_step_built_with_no_value_moves_the_notes_as_its_default_does():
+    given = [PresetStep("humanize", None, "humanize"), *steps(("preset", "follow=| Am |"))]
+    assert refusal(lambda: refuse_follow_order(given, key_given=False)) == (
+        "follow reads the chords the notes were played over, and humanize has moved them: put follow first, or run it "
+        "on the copy")
+
+
 @pytest.mark.parametrize("first", [("op", "add:velocity=10"), ("preset", "humanize=pos=0,vel=10,len=0")])
 def test_follow_after_a_step_that_left_the_notes_where_they_were_is_taken(first):
     refuse_follow_order(steps(first, ("preset", "follow=| Am |")), key_given=False)
@@ -75,6 +95,14 @@ def test_a_preset_reading_the_key_after_follow_needs_the_key_named():
         "diatonic reads the key the notes were in before follow moved them onto new chords: name the key with --key")
     refuse_follow_order(after, key_given=True)
     refuse_follow_order(steps(("preset", "follow=| Am |"), ("preset", "scale-quantize=A minor")), key_given=False)
+
+
+@pytest.mark.parametrize("between", [[("preset", "legato")], [("op", "add:velocity=10")],
+                                     [("preset", "legato"), ("preset", "staccato")]])
+def test_a_preset_reading_the_key_is_refused_however_many_steps_after_the_follow(between):
+    after = steps(("preset", "follow=| Am |"), *between, ("preset", "diatonic=1"))
+    assert refusal(lambda: refuse_follow_order(after, key_given=False)) == (
+        "diatonic reads the key the notes were in before follow moved them onto new chords: name the key with --key")
 
 
 @pytest.mark.parametrize("speed", ["half-speed", "double-speed"])

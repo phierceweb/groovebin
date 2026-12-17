@@ -1,11 +1,14 @@
 """The calls docs/api.md describes, as a caller writes them: pytest runs them and mypy reads them."""
 
 import inspect
+from functools import partial
 
 from groovebin.events import Event, Note
 from groovebin.harmony import chart, chart_spans, parse_key
 from groovebin.library.bass_drums import bass_by_rules
 from groovebin.library.bass_rules import bass_line
+from groovebin.library.generate import Bar, Pool, phrase
+from groovebin.library.riff import fit, parse_lane, pick_riff, riff_bars
 from groovebin import transforms
 from groovebin.song import Part, Song
 from groovebin.timing import MeterMap
@@ -55,6 +58,22 @@ def test_a_bassline_takes_the_spans_of_a_chart_with_rests() -> None:
     by_rules = bass_by_rules(drums, drum_map="gm", meters=FOUR, chart=chart("| Am - | F |", rests=True), seed=1,
                              snares=True)
     assert by_rules.notes and by_rules.approaches == 0
+
+
+def test_a_phrase_is_picked_to_a_riff_of_notes_or_a_typed_lane_and_its_fit_counted() -> None:
+    """The pool's kicks sit on 1 and on 3, its snares on 2 and 4; the riff rests on beats 2 and 4."""
+    def pattern(key: str, kick: int, snare: int) -> tuple[Bar, ...]:
+        hit = Note(0, 120, 10, 36, 100)
+        return (Bar(key, key, 0, 1, (hit,), kick | snare << 16, 120.0, "gm"),)
+
+    pool = Pool((4, 4), {"halves": pattern("halves", 0x101, 0), "backbeat": pattern("backbeat", 1, 0x1010)}, (), 0)
+    from_notes = riff_bars([Note(0, PPQ, 1, 40, 90), Note(2 * PPQ, PPQ, 1, 40, 90)], FOUR)
+    assert from_notes == parse_lane("x---....x---....", (4, 4))
+    ph = phrase(pool, bars=3, seed=1, pick=partial(pick_riff, riff=from_notes, strike=True))
+    assert [p.bar.key for p in ph.picks] == ["halves"] * 3 and len(ph.notes) == 3
+    found = fit(pool, ph.picks, from_notes)
+    assert (found.kicks, found.snares, found.entries, found.met, found.misses, found.changes) == (0, 0, 6, 6, 0, 0)
+    assert [tuple(bar) for bar in found.bars] == [(0, 0, 0)] * 3
 
 
 def test_retimed_moves_notes_events_or_both_from_a_list_or_a_tuple() -> None:

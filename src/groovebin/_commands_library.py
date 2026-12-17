@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import secrets
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
@@ -13,13 +14,15 @@ from pw_foundation.utils.io import atomic_write_bytes
 
 from . import _views, _views_library
 from ._files import is_file, named, read_song, refuse_overwrite, track_indices
+from ._follow import read_riff, riff_file, typed_meter, with_riff_tempo
 from ._parsers import default_db
 from ._given import given
 from .library.drum_picker import pick_drums
-from .library.generate import load_pool, parse_meter, phrase, phrase_song
+from .library.generate import Pick, load_pool, phrase, phrase_song
 from .library.groove import VOICES, file_rhythm, landing_bar, rhythm
 from .library.groove_text import lane, parse_rhythm, rhythm_text
 from .library.index import build, refuse_source
+from .library.riff import fit, pick_riff
 from .library.search import failed, get, pattern_rhythm, query_bars, search, similar
 from .library.show import show
 from .maps import NAMES, stroke
@@ -100,21 +103,35 @@ def cmd_show(args: argparse.Namespace) -> int:
 
 
 def cmd_generate(args: argparse.Namespace) -> int:
-    refuse_overwrite(args.out, force=args.force)
-    sig = parse_meter(args.meter)
+    path = riff_file(args)
+    refuse_overwrite(args.out, *([] if path is None else [path]), force=args.force)
+    riff = None if args.follow is None else read_riff(args, path)
+    sig = typed_meter(args) if riff is None else riff.sig
+    if args.bars is not None:
+        bars = args.bars
+    elif riff is not None:
+        bars = len(riff.bars)
+    else:
+        raise InvalidInputError("generate needs --bars N, which only --follow can give in its place")
     pool = load_pool(args.db or default_db(), sig=sig, category=args.category, role=args.role, tempo=args.tempo,
                      intensity=args.intensity, fills=args.fills)
     seed = args.seed if args.seed is not None else secrets.randbelow(2**32)
-    pick = None
-    if args.rhythm is not None:
+    pick: Callable[..., list[Pick]] | None = None
+    if riff is not None:
+        pick = partial(pick_riff, riff=riff.bars, strike=args.strike)
+    elif args.rhythm is not None:
         typed, voices = parse_rhythm(args.rhythm)
         if VOICES.index("hands") in voices:
             raise InvalidInputError("generate picks by kick and snare: leave the hands lane out of --rhythm")
         pick = partial(pick_drums, rhythm=typed, voices=voices)
-    ph = phrase(pool, bars=args.bars, seed=seed, fills=args.fills, map_name=args.map, unmapped=args.unmapped,
+    ph = phrase(pool, bars=bars, seed=seed, fills=args.fills, map_name=args.map, unmapped=args.unmapped,
                 crash=args.crash, level=args.level, pick=pick)
-    atomic_write_bytes(args.out, write(phrase_song(ph)))
-    print("\n".join(_views_library.picked(pool, ph, typed=pick is not None)))
+    atomic_write_bytes(args.out, write(with_riff_tempo(phrase_song(ph), riff, ph.ticks)))
+    print("\n".join(_views_library.picked(pool, ph, typed=args.rhythm is not None)))
+    if riff is not None:
+        print("\n".join(_views_library.followed(riff.name, fit(pool, ph.picks, riff.bars), strike=args.strike)))
+        if riff.skipped_meters:
+            print(_views.meter_warning(riff.skipped_meters, riff.name))
     print(f"out : {given(args.out)}")
     return 0
 

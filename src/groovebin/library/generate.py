@@ -19,7 +19,7 @@ from typing import cast
 
 from ..events import Event, Note
 from ..maps import check_unmapped, drum_map, translate
-from .groove import HANDS, voices
+from .groove import HANDS, sidesticks, voices
 from ..song import Part, Song
 from .index import MAX_BARS, PPQ
 from .pattern import SIXTEENTH, bar_ticks, meter_text, pattern
@@ -40,6 +40,8 @@ class Bar:
     onsets: int
     tempo: float | None
     map: str
+    carried: int = 0     # what `carried` reads from the notes, a sidestick as a snare
+    sidestick: int = 0   # the sidestick's steps, which `onsets` leaves out
 
 
 @dataclass(frozen=True)
@@ -117,9 +119,16 @@ def onsets(notes: Iterable[Note], steps: int, kick_snare: tuple[frozenset[int], 
     return bits
 
 
+def carried(notes: Iterable[Note], steps: int, kick_snare: tuple[frozenset[int], frozenset[int]]) -> int:
+    """Bit 0 for a kick and bit 1 for a snare rounding onto the bar's end: struck on the next bar's downbeat."""
+    onto = {n.pitch for n in notes if (n.tick + SIXTEENTH // 2) // SIXTEENTH >= steps}
+    return bool(onto & kick_snare[0]) | bool(onto & kick_snare[1]) << 1
+
+
 def _bar(row: dict, index: int, count: int, notes: list[Note], sig: tuple[int, int]) -> Bar:
-    return Bar(row["key"], row["id"], index, count, tuple(notes),
-               onsets(notes, bar_ticks(sig) // SIXTEENTH, families(row["map"])), row["tempo"], row["map"])
+    steps, (kick, snare), side = bar_ticks(sig) // SIXTEENTH, families(row["map"]), sidesticks(row["map"])
+    return Bar(row["key"], row["id"], index, count, tuple(notes), onsets(notes, steps, (kick, snare)), row["tempo"],
+               row["map"], carried(notes, steps, (kick, snare | side)), onsets(notes, steps, (side, frozenset())))
 
 
 def load_pool(db_path: Path, *, sig: tuple[int, int], category: str | None = None, role: str | None = None,

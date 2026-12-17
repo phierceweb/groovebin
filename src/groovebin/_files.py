@@ -3,6 +3,7 @@ pattern id, and never writing over an input."""
 
 from __future__ import annotations
 
+import errno
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -22,11 +23,15 @@ def read_song(path: str) -> Song:
 
 
 def is_file(text: str) -> bool:
-    """Whether ``text`` names a file rather than a pattern id; one that looks like a path and is not there is
-    refused."""
+    """Whether ``text`` names a file rather than a pattern id or a typed lane; one that looks like a path and is not
+    there is refused."""
     path = Path(text)
-    if path.is_file():
-        return True
+    try:
+        if path.is_file():
+            return True
+    except OSError as e:     # Python 3.12 and 3.13 raise it for a lane longer than a file name can be
+        if e.errno != errno.ENAMETOOLONG:
+            raise
     if path.suffix.lower() in (".mid", ".midi") or os.sep in text:
         raise FileNotFoundError(f"no file at {given(text)}")
     return False

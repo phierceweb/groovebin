@@ -51,6 +51,12 @@ def voices(map_name: str) -> Mapping[int, int]:
     return MappingProxyType(table)
 
 
+@cache
+def sidesticks(map_name: str) -> frozenset[int]:
+    """The notes of the snare's voice that ``map_name`` calls sidestick, not snare."""
+    return frozenset(drum_map(map_name).family("sidestick"))
+
+
 def bar_steps(sig: tuple[int, int]) -> int:
     num, den = sig
     return 16 * num // den if 16 * num % den == 0 else 0

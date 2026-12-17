@@ -44,6 +44,14 @@ def test_a_selection_stays_with_its_notes_when_a_step_moves_them_past_others():
     assert fields(got) == [(240, 480, 1, 62, 80), (480, 480, 1, 64, 80), (1920, 480, 1, 60, 90)]
 
 
+@pytest.mark.parametrize(("step", "bass_map"), [(("op", "add:velocity=5"), None), (("preset", "reverse-position"), None),
+                                                (("op", "add:pitch=12"), EZBASS), (("preset", "reverse-pitch"), EZBASS)])
+def test_a_selection_of_no_notes_leaves_every_note_as_it_was(step, bass_map):
+    part = Part(PPQ, [note(0, SWITCH), note(0, 40), note(480, 45), note(960, 48)])
+    assert fields(apply_steps(part, steps(step), meters=FOUR, bass_map=bass_map).part) != fields(part)
+    assert fields(apply_steps(part, steps(step), meters=FOUR, bass_map=bass_map, selected=[]).part) == fields(part)
+
+
 def test_a_bass_maps_keyswitches_keep_their_pitch_under_pitched_ops_and_reverse_pitch():
     part = Part(PPQ, [note(0, SWITCH), note(0, 40), note(480, 45), note(960, 48)])
     up = apply_steps(part, steps(("op", "add:pitch=12")), meters=FOUR, bass_map=EZBASS).part
@@ -124,6 +132,8 @@ def test_estimated_with_key_points_is_refused_and_with_one_scale_or_none_is_not(
     with pytest.raises(ValueError) as caught:
         apply_steps(part, to_e_minor, meters=FOUR, keys=[(0, Scale(0))], estimated=True)
     assert str(caught.value) == "estimated takes one Scale, the key guessed from the notes, not key points"
+    with pytest.raises(ValueError, match="estimated takes one Scale"):
+        apply_steps(part, to_e_minor, meters=FOUR, keys=[], estimated=True)
     assert apply_steps(part, to_e_minor, meters=FOUR, keys=Scale(0), estimated=True).part.notes
     assert apply_steps(part, steps(("op", "add:pitch=1")), meters=FOUR, keys=None, estimated=True).part.notes
 

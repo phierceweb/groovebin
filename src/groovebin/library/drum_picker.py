@@ -5,15 +5,60 @@ in its own order for as long as it fits."""
 from __future__ import annotations
 
 import random
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from . import groove
-from .generate import FILL_EVERY, Pick, Pool, nearest
+from .generate import FILL_EVERY, Bar, Pick, Pool, nearest
 from .index import MAX_BARS
 from .pattern import SIXTEENTH, bar_ticks
 
 CHANGE = 1
 KICK, SNARE = groove.VOICES.index("kick"), groove.VOICES.index("snare")
+
+
+def least_cost(pool: Pool, costs: Sequence[Sequence[int]], rng: random.Random, *, change: int,
+               after: Sequence[Mapping[int, Sequence[int]]] | None = None) -> list[Bar]:
+    """One pool bar per entry of ``costs``, which gives each of ``pool.bars`` its cost there: the sequence with the
+    least total, where a bar that is not the one after the bar before it in its own pattern costs ``change``; among
+    sequences of equal cost, the one entering fewer patterns past their first bar, then the one ``rng`` favours.
+    With ``after``, a bar that follows one whose ``carried`` is not 0 costs ``after[entry][carried]`` in place of
+    ``costs[entry]``."""
+    states, bars = pool.bars, len(costs)
+    count = len(states)
+    at = {id(b): i for i, b in enumerate(states)}
+    before = [at[id(pool.patterns[b.key][(b.index - 1) % b.count])] for b in states]
+    rank = list(range(count))
+    rng.shuffle(rank)
+    late, unit = count * (bars + 1), count * (bars + 1) * (bars + 1)
+    entry = [rank[i] + (late if b.index else 0) for i, b in enumerate(states)]
+    cost = [costs[0][i] * unit + entry[i] for i in range(count)]
+    onto = [b.carried if after else 0 for b in states]
+    kinds = sorted(set(onto))
+    kind_before, others = [kinds.index(onto[i]) for i in before], range(1, len(kinds))
+    came: list[tuple[list[int], bytearray]] = []     # the cheapest bar of each kind before a step, and the kind jumped from
+    for k in range(1, bars):
+        there = [after[k][kind] if after and kind else costs[k] for kind in kinds]
+        best = [min((i for i in range(count) if onto[i] == kind), key=cost.__getitem__) for kind in kinds]
+        jumps = [cost[i] + change * unit for i in best]
+        new, jumped = [0] * count, bytearray(count)
+        for i in range(count):
+            stay = cost[before[i]] + there[kind_before[i]][i] * unit
+            jump, kind = jumps[0] + there[0][i] * unit, 0
+            for j in others:
+                if (other := jumps[j] + there[j][i] * unit) < jump:
+                    jump, kind = other, j
+            if stay <= jump + entry[i]:
+                new[i] = stay
+            else:
+                new[i], jumped[i] = jump + entry[i], kind + 1
+        cost = new
+        came.append((best, jumped))
+    i = min(range(count), key=cost.__getitem__)
+    path = [i]
+    for best, jumped in reversed(came):
+        i = best[jumped[i] - 1] if jumped[i] else before[i]
+        path.append(i)
+    return [states[i] for i in reversed(path)]
 
 
 def pick_drums(pool: Pool, bars: int, rng: random.Random, *, fills: bool = False, rhythm: Sequence[groove.Bar],
@@ -35,41 +80,13 @@ def pick_drums(pool: Pool, bars: int, rng: random.Random, *, fills: bool = False
     lane = (1 << steps) - 1
     care = (lane if KICK in voices else 0) | (lane << steps if SNARE in voices else 0)
     targets = [(typed.kick | typed.snare << steps) & care for typed in rhythm]
-    states = pool.bars
-    count = len(states)
-    at = {id(b): i for i, b in enumerate(states)}
-    before = [at[id(pool.patterns[b.key][(b.index - 1) % b.count])] for b in states]
-    rank = list(range(count))
-    rng.shuffle(rank)
-    late, unit = count * (bars + 1), count * (bars + 1) * (bars + 1)
-    entry = [rank[i] + (late if b.index else 0) for i, b in enumerate(states)]
-    off = [[((b.onsets ^ t) & care).bit_count() for b in states] for t in targets]
-    cost = [off[0][i] * unit + entry[i] for i in range(count)]
-    came: list[list[int]] = []
-    for k in range(1, bars):
-        steps_off = off[k % len(targets)]
-        best = min(range(count), key=cost.__getitem__)
-        jump = cost[best] + CHANGE * unit
-        new, back = [0] * count, [0] * count
-        for i in range(count):
-            stay = cost[before[i]]
-            if stay <= jump + entry[i]:
-                new[i], back[i] = steps_off[i] * unit + stay, before[i]
-            else:
-                new[i], back[i] = steps_off[i] * unit + jump + entry[i], best
-        cost = new
-        came.append(back)
-    i = min(range(count), key=cost.__getitem__)
-    path = [i]
-    for back in reversed(came):
-        i = back[i]
-        path.append(i)
+    off = [[((b.onsets ^ t) & care).bit_count() for b in pool.bars] for t in targets]
+    path = least_cost(pool, [off[k % len(targets)] for k in range(bars)], rng, change=CHANGE)
     picks = []
-    for k, i in enumerate(reversed(path)):
-        bar = states[i]
+    for k, bar in enumerate(path):
         if fills and (k + 1) % FILL_EVERY == 0:
             fill, near = nearest(pool.fills, bar.onsets, rng)
             picks.append(Pick(fill, True, near, bar))
         else:
-            picks.append(Pick(bar, False, off[k % len(targets)][i]))
+            picks.append(Pick(bar, False, ((bar.onsets ^ targets[k % len(targets)]) & care).bit_count()))
     return picks

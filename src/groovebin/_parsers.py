@@ -173,11 +173,14 @@ def _library(sub) -> None:
     _db(se)
 
     ge = sub.add_parser("generate", help="a drum phrase picked bar by bar from real library bars, as a MIDI file",
-                        description="Every bar is a real bar of a matching pattern: the first starts a pattern; each "
-                                    "next has the kick and snare onsets nearest those of the bar that followed the last "
-                                    "pick in its own pattern. Timing moves up to 5 ticks and velocity up to 6.")
-    ge.add_argument("--meter", required=True, metavar="N/D", help="e.g. 4/4; patterns with any bar in another meter are left out")
-    ge.add_argument("--bars", required=True, type=_whole, metavar="N", help="the phrase's length in bars")
+                        description="Every bar is a real bar of a matching pattern. Unless --rhythm or --follow picks them, the "
+                                    "first starts a pattern and each next has the kick and snare onsets nearest those of "
+                                    "the bar that followed the last pick in its own pattern. Timing moves up to 5 ticks "
+                                    "and velocity up to 6.")
+    ge.add_argument("--meter", metavar="N/D", help="e.g. 4/4; patterns with any bar in another meter are left out "
+                                                   "(required, but for a --follow file: its own)")
+    ge.add_argument("--bars", type=_whole, metavar="N", help="the phrase's length in bars (required, but with --follow: "
+                                                             "the riff's)")
     ge.add_argument("-o", "--out", required=True, help="the .mid file to write")
     ge.add_argument("--category", help="whole value, any case")
     ge.add_argument("--role", help="intro, verse, pre-chorus, chorus, bridge or outro")
@@ -185,6 +188,15 @@ def _library(sub) -> None:
     ge.add_argument("--intensity", metavar="RANGE", help="as `groovebin search` takes it")
     ge.add_argument("--rhythm", metavar="LANES", help="pick the bars that play this kick and snare, typed as "
                     "`search --rhythm` reads them, staying on one pattern while it fits")
+    ge.add_argument("--follow", metavar="FILE|LANE", help="pick the bars that sit best with this riff's rests and "
+                    'entries: a .mid file, or a lane such as "x---x-x-....x---"')
+    ge.add_argument("--follow-track", type=_whole, action="append", metavar="N",
+                    help="read only this track of a --follow file, from 1 (repeatable)")
+    ge.add_argument("--follow-map", choices=ALL_NAMES, metavar="MAP",
+                    help="the bass map a --follow file's notes follow; its keyswitches are not riff notes")
+    ge.add_argument("--strike", action="store_true",
+                    help="with --follow, among phrases that sit with the riff equally, the one whose kick and snare are "
+                         "nearest its notes")
     ge.add_argument("--fills", action="store_true", help="every fourth bar from a fill pattern")
     ge.add_argument("--crash", action="store_true",
                     help="a crash on the downbeat after each fill, in place of the hat or ride stroke there")
