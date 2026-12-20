@@ -1,9 +1,9 @@
-"""A riff as bars of sixteenths: its grid, its rests and entries, and what a drum bar does against it."""
+"""A riff as bars of sixteenths: its grid, laid to a phrase, and the misses of a drum bar against it."""
 
 import pytest
 
 from groovebin.events import Note
-from groovebin.library.riff import Asks, Conflicts, RiffBar, asks, conflicts, misses, parse_lane, riff_bars
+from groovebin.library.riff import RiffBar, laid, misses, parse_lane, riff_bars
 from groovebin.timing import MeterMap
 
 PPQ = 480
@@ -141,68 +141,27 @@ def test_a_lane_in_a_meter_with_no_whole_sixteenths_is_refused():
         parse_lane("x.", (5, 32))
 
 
-def test_an_eighth_of_silence_is_a_rest_and_a_sixteenth_is_not():
-    (bar,) = asks(lane("x.x--..x-x...x--"), 1)
-    assert bar.rests == steps(5, 6, 10, 11, 12)
-    assert bar.entries == steps(0, 7, 13)
-
-
-def test_a_rest_is_counted_across_a_bar_line():
-    first, second = asks(lane("x--------------.|.x--------------"), 2)
-    assert (first.rests, second.rests) == (steps(15), steps(0))
-    assert (first.entries, second.entries) == (steps(0), steps(1))
-    apart = asks(lane("x--------------.|x---------------"), 2)
-    assert [(b.rests, b.entries) for b in apart] == [(0, steps(0)), (0, 0)]
-
-
-def test_the_time_before_the_first_bar_and_after_the_last_is_silent():
-    (bar,) = asks(lane(".x-------------."), 1)
-    assert (bar.rests, bar.entries) == (steps(0, 15), steps(1))
-
-
-def test_a_bar_the_riff_is_silent_through_asks_nothing_and_the_note_after_it_is_an_entry():
-    got = asks(lane("x-------........|................|x---------------"), 3)
-    assert got == (Asks(16, steps(*range(8, 16)), steps(0), steps(0)), Asks(16, 0, 0, 0), Asks(16, 0, steps(0), steps(0)))
-
-
-def test_a_bar_a_note_is_held_through_is_not_a_silent_one():
-    got = asks(lane("x---------------|----............"), 2)
-    assert (got[1].rests, got[1].entries) == (steps(*range(4, 16)), 0)
-
-
-def test_a_repeated_riff_reads_its_join_like_any_bar_line():
-    riff = lane(".x-------------.")
-    assert [(b.rests, b.entries) for b in asks(riff, 2)] == [(steps(0, 15), steps(1))] * 2
-    joined = lane("x--------------.")
-    assert [b.entries for b in asks(joined, 2)] == [steps(0), 0]
-    assert [b.rests for b in asks(joined, 2)] == [0, steps(15)]
-
-
-def test_a_riff_cut_short_is_silent_after_the_cut():
-    assert [b.rests for b in asks(lane("x--------------.|x---------------"), 1)] == [steps(15)]
-
-
-def test_a_kick_and_a_snare_in_a_rest_are_a_conflict_each_and_outside_one_are_none():
-    (bar,) = asks(lane("x---....x-------"), 1)
-    assert conflicts(steps(0, 6, 8), steps(2, 4, 5, 6, 12), bar) == Conflicts(1, 3, 0)
-    assert conflicts(steps(0, 6, 8), steps(2, 4, 5, 6, 12), bar).total == 4
-    assert conflicts(steps(0, 2, 8), steps(12), bar) == Conflicts(0, 0, 0)
-
-
-@pytest.mark.parametrize(("kick", "snare", "unmet"), [((4,), (), 0), ((), (4,), 0), ((4,), (4,), 0), ((5,), (3,), 1)])
-def test_an_entry_is_met_by_a_kick_or_a_snare_on_its_step(kick, snare, unmet):
-    (bar,) = asks(lane("....x-----------"), 1)
-    got = conflicts(steps(*kick), steps(*snare), bar)
-    assert got.unmet == unmet and got.total == got.kicks + got.snares + unmet
+def test_a_riff_is_laid_repeating_or_cut_to_the_bars_asked():
+    one, two, three = lane("x..............."), lane(".x.............."), lane("..x.............")
+    riff = (*one, *two, *three)
+    assert laid(riff, 7) == (*one, *two, *three, *one, *two, *three, *one)
+    assert laid(riff, 2) == (*one, *two)
+    assert laid(riff, 3) == riff
+    assert len(laid(one, 4096)) == 4096
+    for bars in (0, 4097):
+        with pytest.raises(ValueError, match=f"^a phrase of {bars} bar\\(s\\): 1 to 4096$"):
+            laid(riff, bars)
+    with pytest.raises(ValueError, match="^the riff has no bar$"):
+        laid((), 1)
 
 
 def test_a_miss_is_a_step_struck_off_the_riffs_notes_or_a_note_with_no_stroke():
-    (bar,) = asks(lane("x---x---x---x---"), 1)
+    (bar,) = lane("x---x---x---x---")
     assert misses(steps(0, 8), steps(4, 12), bar) == 0
     assert misses(steps(0, 2), steps(4, 6), bar) == 4      # struck at 2 and 6; nothing on the notes at 8 and 12
     assert misses(steps(0, 2), steps(2, 4, 8, 12), bar) == 1     # a kick and a snare together are one step
 
 
 def test_a_bar_no_note_starts_in_has_no_miss():
-    got = asks(lane("x---------------|----------------|................"), 3)
+    got = lane("x---------------|----------------|................")
     assert [misses(steps(0, 8), steps(4), bar) for bar in got] == [2, 0, 0]

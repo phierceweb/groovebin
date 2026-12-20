@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from bass_cli_fixture import drums, run
+from bass_cli_fixture import BAR, METER, TEMPO, drums, run
 from doc_sentences import CHANGELOG_0_12_0, holds, section
 from pw_foundation.exceptions import InvalidInputError
 
@@ -25,6 +25,13 @@ from groovebin.transforms import PartWording
 
 LINE_BREAKS = "\n\v\f\r\x1c\x1d\x1e\x85\u2028\u2029"   # every character str.splitlines breaks a line at
 ZERO_NUMERATOR = Event(0, b"\xff\x58\x04\x00\x02\x18\x08")
+
+
+def beat(path):
+    """Two bars of a beat in gm: kicks on 1 and 3, snares on 2 and 4, hats on 1 and 3."""
+    notes = tuple(Note(b * BAR + t, 120, 10, p, 100) for b in range(2) for t, p in
+                  ((0, 36), (0, 42), (960, 38), (1920, 36), (1920, 42), (2880, 38)))
+    path.write_bytes(write(Song(960, 0, (Part(960, notes, (TEMPO, METER)),))))
 
 
 def world(root, brk):
@@ -46,7 +53,7 @@ def world(root, brk):
     n.csv.write_text("a,b\n1,2\n")
     n.empty.write_bytes(write(Song(960, 0, (Part(960, ()),))))
     (n.lib / f"Rocké{brk} and roll grooves").mkdir(parents=True)
-    drums(n.lib / f"Rocké{brk} and roll grooves" / "beat.mid")
+    beat(n.lib / f"Rocké{brk} and roll grooves" / "beat.mid")
     (n.lib / f"Rocké{brk} and roll grooves" / "broken.mid").write_bytes(b"not midi")
     return n
 

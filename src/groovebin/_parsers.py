@@ -55,6 +55,15 @@ def build_parser() -> argparse.ArgumentParser:
     notes.add_argument("--map", choices=ALL_NAMES, help="name each note's stroke, or keyswitch, from this map")
     notes.add_argument("--track", type=_whole, action="append", help="list only this track, from 1 (repeatable)")
 
+    diff = sub.add_parser("diff", help="say exactly where two MIDI files differ",
+                          description="Exits 0 when it finds no difference, 1 when it finds one, and 2 when it could "
+                                      "not compare them.")
+    diff.add_argument("first", help="the first .mid file")
+    diff.add_argument("second", help="the second .mid file")
+    diff.add_argument("--map", choices=ALL_NAMES, help="name each note's stroke, or keyswitch, from this map")
+    diff.add_argument("--track", type=_whole, action="append", help="compare only this track, from 1 (repeatable)")
+    diff.add_argument("--json", action="store_true", help="the differences as JSON")
+
     _transform(sub)
     _timing(sub)
     _library(sub)
@@ -188,15 +197,12 @@ def _library(sub) -> None:
     ge.add_argument("--intensity", metavar="RANGE", help="as `groovebin search` takes it")
     ge.add_argument("--rhythm", metavar="LANES", help="pick the bars that play this kick and snare, typed as "
                     "`search --rhythm` reads them, staying on one pattern while it fits")
-    ge.add_argument("--follow", metavar="FILE|LANE", help="pick the bars that sit best with this riff's rests and "
-                    'entries: a .mid file, or a lane such as "x---x-x-....x---"')
+    ge.add_argument("--follow", metavar="FILE|LANE", help="pick beats whose kick and snare land on this riff's notes: "
+                    'a .mid file, or a lane such as "x---x-x-....x---"')
     ge.add_argument("--follow-track", type=_whole, action="append", metavar="N",
                     help="read only this track of a --follow file, from 1 (repeatable)")
     ge.add_argument("--follow-map", choices=ALL_NAMES, metavar="MAP",
                     help="the bass map a --follow file's notes follow; its keyswitches are not riff notes")
-    ge.add_argument("--strike", action="store_true",
-                    help="with --follow, among phrases that sit with the riff equally, the one whose kick and snare are "
-                         "nearest its notes")
     ge.add_argument("--fills", action="store_true", help="every fourth bar from a fill pattern")
     ge.add_argument("--crash", action="store_true",
                     help="a crash on the downbeat after each fill, in place of the hat or ride stroke there")

@@ -88,24 +88,11 @@ def picked(pool, ph, *, typed: bool = False) -> list[str]:
     return lines
 
 
-def _some(count: int, one: str, more: str) -> str:
-    return f"{count} {one if count == 1 else more}"
-
-
-def followed(name: str, fit: Fit, *, strike: bool) -> list[str]:
-    """How the phrase sits with the riff ``name``, and each bar that has a conflict; with ``strike`` its misses."""
-    missed = f", {fit.misses} miss(es)" if strike else ""
-    lines = [f"follows {name}: {len(fit.bars)} bar(s), {fit.rests} with a rest, {_some(fit.entries, 'entry', 'entries')}",
-             f"  {fit.kicks} kick(s) and {fit.snares} snare(s) in a rest, {fit.met} of {fit.entries} entries met, "
-             f"{fit.changes} change(s) of pattern{missed}"]
-    for k, bar in enumerate(fit.bars, 1):
-        struck = " and ".join(_some(n, one, f"{one}s") for n, one in ((bar.kicks, "kick"), (bar.snares, "snare")) if n)
-        said = [f"{struck} in a rest"] if struck else []
-        if bar.unmet:
-            said.append(f"{_some(bar.unmet, 'entry', 'entries')} not met")
-        if said:
-            lines.append(f"  bar {k}: {', '.join(said)}")
-    return lines
+def followed(name: str, fit: Fit) -> list[str]:
+    """How the phrase sits with the riff ``name``, and how many of the pool's patterns are a beat at its tempo."""
+    at = "their own tempo" if fit.bpm is None else f"{fit.bpm:g} bpm"
+    return [f"follows {name}: {fit.bars} bar(s), {fit.misses} miss(es), {fit.changes} change(s) of pattern",
+            f"  {fit.beats} of {fit.patterns} pattern(s) are a beat at {at}"]
 
 
 def anchored(name: str, bars, meters) -> list[str]:

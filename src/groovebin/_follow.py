@@ -32,12 +32,12 @@ def riff_file(args: argparse.Namespace) -> str | None:
     """The file `--follow` names, or None for a typed lane or no riff; the flags that need one or the other are
     refused without it."""
     path = args.follow if args.follow is not None and is_file(args.follow) else None
-    for flag, value in (("--follow-track", args.follow_track), ("--follow-map", args.follow_map), ("--strike", args.strike)):
+    for flag, value in (("--follow-track", args.follow_track), ("--follow-map", args.follow_map)):
         if not value:
             continue
         if args.follow is None:
             raise InvalidInputError(f"{flag} goes with --follow: give the riff")
-        if path is None and flag != "--strike":
+        if path is None:
             raise InvalidInputError(f"{flag} reads a --follow file, not a typed lane")
     if args.follow is not None and args.rhythm is not None:
         raise InvalidInputError("pick by one rhythm: --follow or --rhythm")
@@ -76,6 +76,13 @@ def read_riff(args: argparse.Namespace, path: str | None) -> Riff:
                                 f"{', as a file that names no meter is' if meters.defaulted else ''}")
     tempos = tempo_map(Song(PPQ, 1, (rescale(merged(song), PPQ),)))
     return Riff(name, sig, bars, tempos, skipped_meters(song))
+
+
+def riff_bpm(riff: Riff | None, end: int) -> float | None:
+    """The fastest tempo of the file ``riff`` came from up to tick ``end``; None for a lane or a file with none."""
+    if riff is None or riff.tempos is None or riff.tempos.defaulted:
+        return None
+    return max(riff.tempos.bpm(tick) for tick in {0, *(t for t, _ in riff.tempos.points if t < end)})
 
 
 def with_riff_tempo(song: Song, riff: Riff | None, end: int) -> Song:

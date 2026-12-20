@@ -7,9 +7,11 @@ from groovebin.events import Event, Note
 from groovebin.harmony import chart, chart_spans, parse_key
 from groovebin.library.bass_drums import bass_by_rules
 from groovebin.library.bass_rules import bass_line
+from groovebin.library.beat import beats, fits_tempo, is_beat
 from groovebin.library.generate import Bar, Pool, phrase
-from groovebin.library.riff import fit, parse_lane, pick_riff, riff_bars
+from groovebin.library.riff import Fit, fit, laid, parse_lane, pick_riff, riff_bars
 from groovebin import transforms
+from groovebin.compare import Changed, Difference, TrackDifference, compare
 from groovebin.song import Part, Song
 from groovebin.timing import MeterMap
 from groovebin.transforms import (Operation, apply, apply_all, apply_steps, parse_steps, refuse_follow_order, retimed,
@@ -61,19 +63,22 @@ def test_a_bassline_takes_the_spans_of_a_chart_with_rests() -> None:
 
 
 def test_a_phrase_is_picked_to_a_riff_of_notes_or_a_typed_lane_and_its_fit_counted() -> None:
-    """The pool's kicks sit on 1 and on 3, its snares on 2 and 4; the riff rests on beats 2 and 4."""
-    def pattern(key: str, kick: int, snare: int) -> tuple[Bar, ...]:
-        hit = Note(0, 120, 10, 36, 100)
-        return (Bar(key, key, 0, 1, (hit,), kick | snare << 16, 120.0, "gm"),)
+    """Both patterns are a beat at 120 bpm: a kick on 1, a snare on 3, hi-hats on 1 and 3; `halves` adds a kick on 3,
+    `fours` snares on 2 and 4. The riff's notes are on 1 and 3."""
+    def pattern(key: str, kicks: tuple[int, ...], snares: tuple[int, ...]) -> tuple[Bar, ...]:
+        notes = tuple(sorted([Note(s * 240, 120, 10, 36, 100) for s in kicks] + [Note(s * 240, 120, 10, 38, 100) for s in snares]
+                             + [Note(s * 240, 120, 10, 42, 80) for s in (0, 8)], key=lambda n: (n.tick, n.pitch)))
+        return (Bar(key, key, 0, 1, notes, sum(1 << s for s in kicks) | sum(1 << s for s in snares) << 16, 120.0, "gm"),)
 
-    pool = Pool((4, 4), {"halves": pattern("halves", 0x101, 0), "backbeat": pattern("backbeat", 1, 0x1010)}, (), 0)
+    pool = Pool((4, 4), {"halves": pattern("halves", (0, 8), (8,)), "fours": pattern("fours", (0,), (4, 8, 12))}, (), 0)
     from_notes = riff_bars([Note(0, PPQ, 1, 40, 90), Note(2 * PPQ, PPQ, 1, 40, 90)], FOUR)
     assert from_notes == parse_lane("x---....x---....", (4, 4))
-    ph = phrase(pool, bars=3, seed=1, pick=partial(pick_riff, riff=from_notes, strike=True))
-    assert [p.bar.key for p in ph.picks] == ["halves"] * 3 and len(ph.notes) == 3
-    found = fit(pool, ph.picks, from_notes)
-    assert (found.kicks, found.snares, found.entries, found.met, found.misses, found.changes) == (0, 0, 6, 6, 0, 0)
-    assert [tuple(bar) for bar in found.bars] == [(0, 0, 0)] * 3
+    ph = phrase(pool, bars=3, seed=1, pick=partial(pick_riff, riff=from_notes, bpm=120.0))
+    assert [p.bar.key for p in ph.picks] == ["halves"] * 3 and len(ph.notes) == 15
+    found: Fit = fit(pool, ph.picks, from_notes, 120.0)
+    assert (found.bars, found.misses, found.changes, found.beats, found.patterns, found.bpm) == (3, 0, 0, 2, 2, 120.0)
+    assert laid(from_notes, 2) == from_notes * 2 and is_beat(pool.patterns["fours"][0], (4, 4), 215.0)
+    assert len(beats(pool, None).patterns) == 2 and fits_tempo(pool.patterns["halves"][0], (4, 4), None)
 
 
 def test_retimed_moves_notes_events_or_both_from_a_list_or_a_tuple() -> None:
@@ -92,6 +97,14 @@ def test_a_transforms_steps_run_over_a_part_or_a_songs_tracks() -> None:
     assert [n.velocity for n in stepped.part.notes] == [105, 95]
     done = transform_song(Song(PPQ, 1, [Part(PPQ, NOTES)]), steps, tracks=[0], key="A minor", seed=3)
     assert (done.tracks, done.key_from) == (((0, 2),), "given")
+
+
+def test_two_songs_compared_say_which_note_changed() -> None:
+    louder = [Note(480, 240, 1, 40, 110), NOTES[1]]
+    diff: Difference = compare(Song(PPQ, 1, [Part(PPQ, NOTES)]), Song(PPQ, 1, [Part(PPQ, louder)]), tracks=[1])
+    track: TrackDifference = diff.tracks[0]
+    changed: Changed = track.changed[0]
+    assert (diff.same, track.number, changed.fields) == (False, 1, ("velocity",))
 
 
 def test_a_function_in_transforms_given_no_seed_uses_0() -> None:

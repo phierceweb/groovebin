@@ -8,7 +8,7 @@ from itertools import product
 import pytest
 from smf_bytes import csv_row, pattern_file, write_csv
 
-from groovebin.library.drum_picker import pick_drums
+from groovebin.library.drum_picker import least_cost, pick_drums
 from groovebin.library.generate import Bar, Pool, generate, load_pool
 from groovebin.library.groove import Bar as Lanes
 from groovebin.library.groove_text import parse_rhythm
@@ -185,3 +185,73 @@ def test_two_sequences_equal_in_every_part_are_chosen_between_alike_whatever_the
         picked = pick_drums(pool, 3, Unshuffled(), rhythm=typed, voices=(0, 1))
         got.add(tuple((p.bar.key, p.bar.index) for p in picked))
     assert len(got) == 1 and got < {(("first", 0), ("second", 0), ("last", 0)), (("pair", 0), ("pair", 1), ("last", 0))}
+
+
+def pooled(**counts):
+    return Pool((4, 4), {key: tuple(Bar(key, key, i, n, (), 0, 120.0, "gm") for i in range(n)) for key, n in counts.items()},
+                (), 0)
+
+
+def named(got):
+    return [(b.key, b.index) for b in got]
+
+
+def test_with_first_only_a_pattern_is_never_entered_past_its_first_bar_whatever_that_costs():
+    """Pool order a0, a1, b0. At the start `a`'s second bar costs nothing; after `a` alone, `b`'s second does."""
+    one = pooled(a=2, b=1)
+    assert named(least_cost(one, [[5, 0, 4]], random.Random(1), change=1)) == [("a", 1)]
+    assert named(least_cost(one, [[5, 0, 4]], random.Random(1), change=1, first_only=True)) == [("b", 0)]
+    two = pooled(a=1, b=2)
+    costs = [[0, 9, 9], [9, 9, 0]]
+    for seed in range(10):
+        assert named(least_cost(two, costs, random.Random(seed), change=1)) == [("a", 0), ("b", 1)]
+        got = named(least_cost(two, costs, random.Random(seed), change=1, first_only=True))
+        assert got in ([("a", 0), ("a", 0)], [("b", 0), ("b", 1)]), seed
+
+
+def test_with_first_only_a_pattern_plays_in_order_and_loops_to_its_first_bar():
+    got = least_cost(pooled(p=3), [[0, 0, 0]] * 7, random.Random(1), change=1, first_only=True)
+    assert [b.index for b in got] == [0, 1, 2, 0, 1, 2, 0]
+
+
+def entered_first(pool, seq, costs, change):
+    """What ``seq`` costs, a change of pattern ``change``; None where it enters a pattern past its first bar."""
+    at = {id(b): i for i, b in enumerate(pool.bars)}
+    entered = [seq[0], *(b for a, b in zip(seq, seq[1:], strict=False) if pool.following(a) is not b)]
+    if any(b.index for b in entered):
+        return None
+    return sum(costs[k][at[id(b)]] for k, b in enumerate(seq)) + change * (len(entered) - 1)
+
+
+def test_with_first_only_the_picks_cost_no_more_than_any_sequence_entering_patterns_at_their_first_bar():
+    for case in range(150):
+        rng = random.Random(case)
+        small = pooled(**{f"p{p}": rng.randint(1, 3) for p in range(rng.randint(1, 3))})
+        bars, change = rng.randint(1, 4), rng.randint(0, 3)
+        costs = [[rng.randint(0, 4) for _ in small.bars] for _ in range(bars)]
+        best = min(t for seq in product(small.bars, repeat=bars) if (t := entered_first(small, seq, costs, change)) is not None)
+        got = least_cost(small, costs, random.Random(case), change=change, first_only=True)
+        assert entered_first(small, got, costs, change) == best, case
+
+
+def test_without_first_only_the_picks_cost_no_more_than_any_sequence_wherever_it_enters_a_pattern():
+    """Against every sequence, with the flag left out and given as False. In some cases the cheapest enters a pattern
+    past its first bar, which ``first_only`` would bar."""
+    past_first = 0
+    for case in range(150):
+        rng = random.Random(case)
+        small = pooled(**{f"p{p}": rng.randint(1, 3) for p in range(rng.randint(1, 3))})
+        bars, change = rng.randint(1, 4), rng.randint(0, 3)
+        costs = [[rng.randint(0, 4) for _ in small.bars] for _ in range(bars)]
+        at = {id(b): i for i, b in enumerate(small.bars)}
+
+        def total(seq, small=small, costs=costs, change=change, at=at):
+            changes = sum(small.following(a) is not b for a, b in zip(seq, seq[1:], strict=False))
+            return sum(costs[k][at[id(b)]] for k, b in enumerate(seq)) + change * changes
+
+        every = list(product(small.bars, repeat=bars))
+        best = min(total(seq) for seq in every)
+        for options in ({}, {"first_only": False}):
+            assert total(least_cost(small, costs, random.Random(case), change=change, **options)) == best, (case, options)
+        past_first += best < min(t for seq in every if (t := entered_first(small, seq, costs, change)) is not None)
+    assert past_first >= 20, past_first

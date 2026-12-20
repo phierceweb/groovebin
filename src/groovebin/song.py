@@ -134,21 +134,21 @@ def _metas(song: Song, meta_type: int) -> list[Event]:
                   key=lambda e: e.tick)
 
 
-def _usable_tempo(e: Event) -> bool:
+def usable_tempo(e: Event) -> bool:
     return len(e.payload) == 3 and any(e.payload)
 
 
 def tempo_map(song: Song) -> TempoMap:
     """Tempo events from every track; a zero tempo or one not three bytes long is skipped — `skipped_tempos` counts
     those."""
-    return TempoMap(tuple((e.tick, int.from_bytes(e.payload)) for e in _metas(song, TEMPO) if _usable_tempo(e)))
+    return TempoMap(tuple((e.tick, int.from_bytes(e.payload)) for e in _metas(song, TEMPO) if usable_tempo(e)))
 
 
 def skipped_tempos(song: Song) -> int:
-    return sum(not _usable_tempo(e) for e in _metas(song, TEMPO))
+    return sum(not usable_tempo(e) for e in _metas(song, TEMPO))
 
 
-def _usable_meter(e: Event, ppq: int) -> bool:
+def usable_meter(e: Event, ppq: int) -> bool:
     """A time signature long enough to read, with a numerator and a bar ``ppq`` holds in whole ticks."""
     return (len(e.payload) >= 2 and bool(e.payload[0]) and e.payload[1] <= MAX_DENOMINATOR_POWER
             and (ppq * 4 * e.payload[0]) % (1 << e.payload[1]) == 0)
@@ -158,14 +158,14 @@ def meter_map(song: Song) -> MeterMap:
     """Time signatures from every track; one with a zero numerator, a denominator past 64, or a bar
     the song's PPQ cannot hold in whole ticks is skipped — ``skipped_meters`` counts those."""
     changes = [(e.tick, e.payload[0], 1 << e.payload[1]) for e in _metas(song, TIME_SIGNATURE)
-               if _usable_meter(e, song.ppq)]
+               if usable_meter(e, song.ppq)]
     return MeterMap(song.ppq, tuple(changes))
 
 
 def skipped_meters(song: Song) -> int:
     """How many of the song's time signatures ``meter_map`` leaves out. A caller that shows bar
     positions says so: the bars it prints are counted in the meters that remain."""
-    return sum(not _usable_meter(e, song.ppq) for e in _metas(song, TIME_SIGNATURE))
+    return sum(not usable_meter(e, song.ppq) for e in _metas(song, TIME_SIGNATURE))
 
 
 def key_signature(e: Event) -> tuple[int, bool] | None:

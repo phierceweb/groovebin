@@ -1,278 +1,205 @@
-"""Drum bars picked to sit with a riff: the least-cost sequence, its tie-breaks, the fills, and what it counts."""
+"""Drum bars picked to a riff: beats only, whole patterns in their own order, the fewest misses, the tie-breaks, the
+fills, and what the fit counts."""
 
 import random
 
 import pytest
-from riff_cases import FOUR, names, picks, pool
+from riff_cases import FOUR, drum_bars, names, picks, pool
 
-from groovebin.library.generate import Pick, generate
-from groovebin.library.riff import fit, parse_lane, pick_riff
+from groovebin.library.generate import Pick, Pool, generate
+from groovebin.library.riff import Fit, fit, parse_lane, pick_riff
 
-FULL = "x---------------"          # no rest, an entry on 1 when it opens the riff
-HALF = "x-------........"          # a rest over the second half
-LATE = "........x-------"          # a rest over the first, an entry on 3
-
-
-def test_one_pattern_keeps_a_conflict_rather_than_change_twice_for_the_bar_each_riff_bar_would_take_alone():
-    """The second riff bar alone would take `other`'s second bar, which has no conflict with it; leaving `steady` for it
-    and coming back is two changes, and `steady`'s own second bar is one conflict."""
-    drums = pool({"steady": [((0,), (4,)), ((9,), (4,)), ((0,), (4,))],
-                  "other": [((1, 12), (5,)), ((0,), (4,)), ((0, 10, 11), (4,))]})
-    for seed in range(20):
-        got = picks(drums, f"{FULL}|{HALF}|{HALF}", seed=seed)
-        assert names(got) == [("steady", 0), ("steady", 1), ("steady", 2)]
-        assert [p.distance for p in got] == [0, 1, 0]
+ON = "x---x---x---x---"
+FULL = "x---------------"
+BEAT = ((0, 8), (4, 12))        # kick and snare on the riff ON's notes
 
 
-def test_a_change_of_pattern_is_taken_rather_than_two_conflicts():
-    drums = pool({"steady": [((0,), (4,)), ((0, 9), (4, 12))], "quiet": [((0, 9), (4, 12)), ((0,), (4,))]})
-    for seed in range(10):
-        got = picks(drums, f"{FULL}|{HALF}|{HALF}", seed=seed)
-        assert names(got)[:2] == [("quiet", 0), ("quiet", 1)] and names(got)[2] != ("quiet", 0)
-        assert [p.distance for p in got] == [0, 0, 0]
+def lane_of(*steps):
+    return "".join("x" if s in steps else "." for s in range(16))
 
 
-def test_a_roll_with_no_kick_is_not_picked_for_a_riff_with_rests():
-    """The snare plays every step: no kick sits in a rest, and every entry is met."""
-    roll = [((), tuple(range(16)))] * 4
-    drums = pool({"roll": roll, "groove": [((0, 8), (4, 12))] * 4})
-    riff = "x-------x---....|x-------........|........x---x---|x---------------"
-    for seed in range(20):
-        assert {key for key, _ in names(picks(drums, riff, seed=seed))} == {"groove"}
-
-
-def test_a_pattern_is_entered_at_its_first_bar_where_that_costs_nothing():
-    drums = pool({f"p{i}": [((0,), (4,))] * 4 for i in range(5)})
-    for seed in range(20):
-        assert [index for _, index in names(picks(drums, FULL, 4, seed=seed))] == [0, 1, 2, 3]
-
-
-def test_a_pattern_is_entered_past_its_first_bar_rather_than_a_conflict_taken():
-    drums = pool({"p": [((0, 9), (4,)), ((0,), (4,))]})
-    assert names(picks(drums, HALF)) == [("p", 1)]
-
-
-def test_equal_sequences_go_to_the_seed_and_a_seed_repeats():
-    drums = pool({f"p{i}": [((0,), (4,))] * 2 for i in range(6)})
-    first = [names(picks(drums, FULL, 4, seed=seed)) for seed in range(30)]
-    assert len({g[0] for g in first}) == 6
-    assert [names(picks(drums, FULL, 4, seed=seed)) for seed in range(30)] == first
-
-
-ON_BEATS = "x-x-x-x-x-x-x-x-"
-
-
-def test_strike_prefers_the_pattern_that_strikes_on_the_riffs_notes():
-    drums = pool({"off": [((0, 3, 7), (5, 13))], "on": [((0, 4, 8, 12), (2, 6, 10, 14))], "half": [((0, 8), (4, 12))]})
-    for seed in range(10):
-        assert names(picks(drums, ON_BEATS, seed=seed, strike=True)) == [("on", 0)]
-    assert len({names(picks(drums, ON_BEATS, seed=seed))[0] for seed in range(30)}) == 3
-
-
-def test_strike_never_buys_a_conflict():
-    """`on` is the riff itself but for a kick in its rest; `clean` misses three notes."""
-    drums = pool({"on": [((0, 2, 4, 12), (6,))], "clean": [((0,), ())]})
-    assert names(picks(drums, "x-x-x-x-........", strike=True)) == [("clean", 0)]
-
-
-def test_strike_never_buys_a_change_of_pattern():
-    """The second bar of `steady` misses every note of the riff but one; `on`, struck on all of them, is a change."""
-    drums = pool({"steady": [((0, 4, 8, 12), (2, 6, 10, 14)), ((0,), ())], "on": [((), (1,)), ((0, 4, 8, 12), (2, 6, 10, 14))]})
-    assert names(picks(drums, f"{ON_BEATS}|{ON_BEATS}", strike=True)) == [("steady", 0), ("steady", 1)]
-
-
-def test_strike_never_buys_a_conflict_or_a_change_however_many_misses_it_saves():
-    """`busy` misses 47 of the riff's 64 steps with no conflict. `on` misses 3, and whichever of its bars is the last
-    has a kick in the rest there; leaving it for `busy`'s last bar is a change."""
-    held, every, off = "x---------------", tuple(range(16)), tuple(range(1, 16))
-    drums = pool({"busy": [(every, ()), (off, ()), (off, ()), ((), ())], "on": [((0, 8), ())] * 4})
-    for seed in range(5):
-        got = picks(drums, f"{held}|{held}|{held}|--------........", seed=seed, strike=True)
-        assert names(got) == [("busy", k) for k in range(4)]
-
-
-RESTS_ON_ONE = "....x-----------"       # a rest over the downbeat of every bar after the first, and before it
-ENTERS_ON_ONE = "x-------........"
+def joined(*pools):
+    return Pool(FOUR, {k: v for p in pools for k, v in p.patterns.items()}, tuple(f for p in pools for f in p.fills), 0)
 
 
 def drawn(drums, key):
     return [Pick(b, False, None) for b in drums.patterns[key]]
 
 
-def test_a_stroke_played_onto_the_next_bar_line_is_counted_on_that_downbeat():
-    """The first bar plays a kick onto the second bar's line and the second a snare onto the third's."""
-    drums = pool({"p": [((4, 16), ()), ((4,), (16,)), ((4,), ())]})
-    assert fit(drums, drawn(drums, "p"), parse_lane(RESTS_ON_ONE, FOUR)).bars == ((0, 0, 0), (1, 0, 0), (0, 1, 0))
-
-
-@pytest.mark.parametrize("lane", [((16,), ()), ((), (16,))])
-def test_a_stroke_played_onto_the_next_bar_line_meets_an_entry_there_and_none_in_its_own_bar(lane):
-    drums = pool({"p": [lane, ((), ())]})
-    assert fit(drums, drawn(drums, "p"), parse_lane(ENTERS_ON_ONE, FOUR)).bars == ((0, 0, 1), (0, 0, 0))
-
-
-def test_nothing_is_played_onto_the_first_bars_line_and_the_last_bars_stroke_onto_the_next_is_not_counted():
-    """A pattern of one bar, which is the bar before itself."""
-    drums = pool({"p": [((4, 16), ())]})
-    one = drawn(drums, "p")
-    assert fit(drums, one, parse_lane(RESTS_ON_ONE, FOUR)).bars == ((0, 0, 0),)
-    assert fit(drums, one * 2, parse_lane(RESTS_ON_ONE, FOUR)).bars == ((0, 0, 0), (1, 0, 0))
-    assert names(picks(drums, RESTS_ON_ONE, 1)) == [("p", 0)] and picks(drums, RESTS_ON_ONE, 1)[0].distance == 0
-    assert [p.distance for p in picks(drums, RESTS_ON_ONE, 2)] == [0, 1]
-
-
-def test_a_pattern_that_plays_onto_a_bar_line_in_a_rest_is_not_picked():
-    """`early` is `late` but for a kick played onto its second bar's line, where the riff rests."""
-    drums = pool({"early": [((0, 16), ()), ((4,), ())], "late": [((0,), ()), ((4,), ())]})
+def test_the_pick_is_the_pattern_whose_kick_and_snare_are_on_the_riffs_notes():
+    drums = pool({"half": [((0,), (4,))], "on": [BEAT], "off": [((0, 3, 10), (4, 13))]})
     for seed in range(10):
-        assert names(picks(drums, f"x-----------....|{RESTS_ON_ONE}", seed=seed)) == [("late", 0), ("late", 1)]
+        got = picks(drums, ON, seed=seed)
+        assert names(got) == [("on", 0)] and got[0].distance == 0
 
 
-def test_a_pattern_that_plays_onto_a_bar_line_is_picked_for_the_entry_there():
-    drums = pool({"early": [((0,), (16,)), ((), ())], "late": [((0,), ()), ((), ())]})
+def test_a_pattern_that_is_no_beat_is_not_picked_however_well_it_meets_the_riff():
+    """`tom` strikes every note of the riff and nothing else, with a tom on step 6; `beat` misses six."""
+    drums = joined(pool({"tom": [BEAT]}, toms=(6,)), pool({"beat": [((0, 1, 2, 3, 8), (4, 12, 13, 14, 15))]}))
     for seed in range(10):
-        assert names(picks(drums, f"{ENTERS_ON_ONE}|{ENTERS_ON_ONE}", seed=seed)) == [("early", 0), ("early", 1)]
+        got = picks(drums, ON, seed=seed, bpm=120.0)
+        assert names(got) == [("beat", 0)] and got[0].distance == 6
 
 
-def test_a_bar_is_charged_what_the_bar_played_before_it_plays_onto_its_line_not_what_its_own_pattern_would():
-    """`a` plays a kick and a snare onto its second bar's line, in the riff's rest; `b`'s second bar strikes in the rest
-    three times. `b`'s first bar then `a`'s second is one change and no conflict."""
-    drums = pool({"a": [((0, 16), (16,)), ((4,), ())], "b": [((0,), ()), ((0, 1, 4), (2,))]})
-    got = picks(drums, f"x-----------....|{RESTS_ON_ONE}")
-    assert names(got) == [("b", 0), ("a", 1)] and [p.distance for p in got] == [0, 0]
+@pytest.mark.parametrize(("saved", "taken"), [(5, {True}), (4, {True}), (3, {False}), (2, {False})])
+def test_a_change_of_pattern_is_taken_for_four_misses_saved_and_not_for_three(saved, taken):
+    """`a` is the riff's first bar and, in its second, the riff's second bar with ``saved`` kicks more; `b` is the
+    riff's second bar, six steps off its first. Staying in `a` costs ``saved`` misses, changing to `b` costs 3; equal,
+    the phrase entering fewer patterns is taken."""
+    second = (0, 2, 6, 10, 12, 14)
+    a = [BEAT, ((0, 2, 6, 10, 14, *(1, 3, 5, 7, 9)[:saved]), (12,))]
+    drums = pool({"a": a, "b": [((0, 2, 6, 10, 14), (12,))]})
+    seen = set()
+    for seed in range(30):
+        got = names(picks(drums, f"{ON}|{lane_of(*second)}", seed=seed))
+        assert got in ([("a", 0), ("a", 1)], [("a", 0), ("b", 0)]), got
+        seen.add(got[1] == ("b", 0))
+    assert seen == taken
 
 
-def test_a_fill_is_charged_for_what_it_plays_onto_the_next_bars_line_unless_it_is_the_last_bar():
-    """`fill 0` is the groove bar with a kick played onto the next line, where the riff rests; `fill 1` is a snare
-    farther from the groove and has no conflict."""
-    drums = pool({"p": [((4,), ())]}, fills=[((4, 16), ()), ((4,), (9,))])
-    riff = parse_lane(RESTS_ON_ONE, FOUR)
-    nine, eight = (picks(drums, RESTS_ON_ONE, bars, fills=True) for bars in (9, 8))
-    assert [p.bar.key for p in nine if p.fill] == ["fill 1", "fill 1"] and fit(drums, nine, riff).kicks == 0
-    assert [p.bar.key for p in eight if p.fill] == ["fill 1", "fill 0"]
-
-
-def test_a_fill_is_met_on_its_downbeat_by_what_the_bar_before_plays_onto_its_line():
-    """The third bar plays a kick onto the fill's line, where the riff enters: the empty fill, the nearer to the empty
-    bar it replaces, has no conflict there."""
-    drums = pool({"p": [((0,), ()), ((0,), ()), ((0, 16), ()), ((), ())]}, fills=[((0,), ()), ((), ())])
-    got = picks(drums, ENTERS_ON_ONE, 4, fills=True)
-    assert names(got) == [("p", 0), ("p", 1), ("p", 2), ("fill 1", 0)]
-    assert fit(drums, got, parse_lane(ENTERS_ON_ONE, FOUR)).met == 4
-
-
-def test_strike_counts_a_stroke_played_onto_a_bar_line_as_struck_on_that_downbeat():
-    """Both patterns have no conflict; `early` strikes the second bar's first note from the bar before."""
-    lane = "x-x-x-x-x-x-x-x-"
-    drums = pool({"early": [((0,), (16,)), ((4,), ())], "late": [((0,), ()), ((4,), ())]})
+def test_a_pattern_is_entered_at_its_first_bar_though_its_second_would_miss_less():
+    drums = pool({"p": [((0, 1, 2, 3, 5, 8), (4, 12)), BEAT], "q": [((0,), (4,))]})
     for seed in range(10):
-        got = picks(drums, f"{lane}|{lane}", seed=seed, strike=True)
-        assert names(got) == [("early", 0), ("early", 1)]
-    assert fit(drums, got, parse_lane(lane, FOUR)).misses == 7 + 6
+        got = picks(drums, ON, seed=seed)
+        assert names(got) == [("q", 0)] and got[0].distance == 2
 
 
-def test_a_sidestick_is_a_snare_in_a_rest_on_an_entry_and_played_onto_the_next_bar_line():
-    def counted(bars, lane):
-        drums = pool({"p": bars})
-        return fit(drums, drawn(drums, "p"), parse_lane(lane, FOUR)).bars
-
-    assert counted([((4,), (), (2,))], RESTS_ON_ONE) == ((0, 1, 0),)
-    assert counted([((), (), (0,))], ENTERS_ON_ONE) == ((0, 0, 0),)
-    assert counted([((0,), (), (16,)), ((4,), ())], f"x-----------....|{RESTS_ON_ONE}") == ((0, 0, 0), (0, 1, 0))
-
-
-def test_a_pattern_with_a_sidestick_in_the_riffs_rest_is_not_picked_and_one_with_it_on_the_entry_is():
-    rested = pool({"side": [((0,), (), (13,))], "none": [((0,), ())]})
-    entered = pool({"side": [((), (), (0,))], "none": [((), ())]})
+def test_a_pattern_plays_in_its_own_order_and_loops():
+    drums = pool({f"p{i}": [BEAT] * 3 for i in range(5)})
     for seed in range(10):
-        assert names(picks(rested, "x-----------....", seed=seed)) == [("none", 0)]
-        assert names(picks(entered, ENTERS_ON_ONE, seed=seed)) == [("side", 0)]
+        got = names(picks(drums, ON, 7, seed=seed))
+        assert [index for _, index in got] == [0, 1, 2, 0, 1, 2, 0] and len({key for key, _ in got}) == 1
 
 
-def test_a_fills_snare_played_onto_a_downbeat_the_next_bars_sidestick_is_on_adds_no_conflict():
-    """Every bar of the groove has a sidestick on 1, in the riff's rest. `fill 0`, the nearer, plays a snare onto the
-    next bar's line: one snare there with it or without."""
-    drums = pool({"p": [((4,), (), (0,))]}, fills=[((4,), (16,)), ((4,), (9,))])
-    got = picks(drums, RESTS_ON_ONE, 5, fills=True)
-    assert got[3].bar.key == "fill 0" and fit(drums, got, parse_lane(RESTS_ON_ONE, FOUR)).bars[4] == (0, 1, 0)
+def tagged(*tempos):
+    return joined(*(pool({f"at {t}": [BEAT]}, tempo=t) for t in tempos))
 
 
-def test_strike_takes_each_fill_that_leaves_the_bar_after_it_the_fewest_misses():
-    """No rest in the riff, so no fill has a conflict, and each misses three of its own bar's four notes. `fill 1`
-    plays a kick onto the next bar's line, where the riff has a note: one miss fewer there. Without `--strike` the
-    two are equal and the nearer, `fill 0`, is taken."""
-    drums = pool({"p": [((4,), ())]}, fills=[((4,), ()), ((8, 16), ())])
-    lane = "x---x---x---x---"
-    struck, plain = (picks(drums, lane, 9, fills=True, strike=strike) for strike in (True, False))
-    assert [[p.bar.key for p in got if p.fill] for got in (struck, plain)] == [["fill 1"] * 2, ["fill 0"] * 2]
-    assert [fit(drums, got, parse_lane(lane, FOUR)).misses for got in (struck, plain)] == [25, 27]
+def keys(drums, bpm, seeds=range(30), bars=1):
+    return {p.bar.key for seed in seeds for p in picks(drums, ON, bars, seed=seed, bpm=bpm)}
 
 
-@pytest.mark.parametrize(("groove", "nearer"), [((4,), "fill 1"), ((8, 12), "fill 0")])
-def test_strike_adds_a_fills_own_misses_to_the_next_bars(groove, nearer):
-    """`fill 0` misses one fewer in its own bar and `fill 1` one fewer in the next: equal, so the nearer is taken."""
-    drums = pool({"p": [(groove, ())]}, fills=[((8, 12), ()), ((4, 16), ())])
-    assert picks(drums, "x---x---x---x---", 5, fills=True, strike=True)[3].bar.key == nearer
+def test_equal_phrases_go_to_the_pattern_tagged_nearest_the_riffs_tempo_half_and_double_alike():
+    assert keys(tagged(60.0, 240.0), 120.0) == {"at 60.0", "at 240.0"}
+    assert keys(tagged(60.0, 240.0, 110.0), 120.0) == {"at 110.0"}
+    assert keys(tagged(110.0, None, 60.0), 120.0) == {"at None"}
+    assert keys(tagged(120.0, None), 120.0) == {"at 120.0", "at None"}      # untagged draws level with an exact tag
+    assert keys(tagged(60.0, 240.0, 110.0), 120.0, bars=6) == {"at 110.0"}
 
 
-def test_strike_counts_a_sidestick_as_struck():
-    lane = "x-x-x-x-x-x-x-x-"
-    drums = pool({"side": [((0,), (), (4, 12))], "none": [((0,), ())]})
+def test_with_no_tempo_given_equal_phrases_go_to_the_seed_and_a_seed_repeats():
+    drums = tagged(60.0, 110.0, 240.0, None)
+    assert keys(drums, None) == {"at 60.0", "at 110.0", "at 240.0", "at None"}
+    first = [names(picks(drums, ON, 4, seed=seed)) for seed in range(20)]
+    assert [names(picks(drums, ON, 4, seed=seed)) for seed in range(20)] == first
+
+
+def test_the_tempo_tie_break_never_buys_a_miss_over_4096_bars():
+    """The riff has notes in its last bar only. `slow`, tagged 1 bpm, strikes them all; `exact`, at the riff's tempo,
+    misses one."""
+    drums = joined(pool({"exact": [BEAT]}), pool({"slow": [((0, 8, 14), (4, 12))]}, tempo=1.0))
+    riff = "|".join(["." * 16] * 4095 + [lane_of(0, 4, 8, 12, 14)])
+    got = picks(drums, riff, 4096, bpm=120.0)
+    assert {p.bar.key for p in got} == {"slow"}
+    assert fit(drums, got, parse_lane(riff, FOUR), 120.0).misses == 0
+
+
+def test_a_stroke_played_onto_the_next_bar_line_is_struck_on_that_downbeat():
+    """The first bar plays a kick onto the second bar's line, where the riff has a note and the second bar none."""
+    drums = pool({"p": [((0, 16), (4,)), ((8,), (4,))]})
+    riff = parse_lane(f"{lane_of(0, 4)}|{lane_of(0, 4, 8)}", FOUR)
+    assert fit(drums, drawn(drums, "p"), riff).misses == 0
+    assert fit(drums, drawn(drums, "p")[:1], riff).misses == 0
+    assert fit(drums, drawn(drums, "p")[1:] * 2, riff).misses == 2 + 1
+
+
+def test_a_bar_is_charged_what_the_bar_played_before_it_plays_onto_its_line():
+    """`a`'s second bar is `b`'s, and `a`'s first plays a kick onto its line, on the riff's note."""
+    drums = pool({"a": [((0, 16), (4,)), ((8,), (4,))], "b": [((0,), (4,)), ((8,), (4,))]})
+    riff = f"{lane_of(0, 4)}|{lane_of(0, 4, 8)}"
     for seed in range(10):
-        got = picks(drums, lane, seed=seed, strike=True)
-        assert names(got) == [("side", 0)]
-    assert fit(drums, got, parse_lane(lane, FOUR)).misses == 5
+        got = picks(drums, riff, seed=seed)
+        assert names(got) == [("a", 0), ("a", 1)] and [p.distance for p in got] == [0, 0]
+    assert fit(drums, drawn(drums, "b"), parse_lane(riff, FOUR)).misses == 1
 
 
-def test_every_fourth_bar_is_the_fill_with_the_fewest_conflicts_and_the_groove_carries_on():
-    groove = [((0,), (4,)), ((0, 2), (4,)), ((0,), (4, 5)), ((0, 6), (4,))]
-    drums = pool({"p": groove}, fills=[((0, 6, 9), (4,)), ((0, 1, 2), (5, 7)), ((0,), (12,))])
-    riff = f"{FULL}|{FULL}|{FULL}|{HALF}"
-    got = picks(drums, riff, 8, fills=True)
+def test_a_sidestick_is_struck_as_a_snare():
+    drums = pool({"side": [((0, 8), (), (4, 12))], "none": [((0,), (4,))]})
+    for seed in range(10):
+        got = picks(drums, ON, seed=seed)
+        assert names(got) == [("side", 0)] and got[0].distance == 0
+    onto = pool({"p": [((0,), (4,), (16,)), ((8,), (4,))]})
+    assert fit(onto, drawn(onto, "p"), parse_lane(f"{lane_of(0, 4)}|{lane_of(0, 4, 8)}", FOUR)).misses == 0
+
+
+GROOVE = ((8,), (4, 12))      # misses the riff ON's note on 1
+
+
+def fills_pool(*fills, tempo=120.0, groove=GROOVE):
+    return pool({"p": [groove]}, fills=fills, tempo=tempo)
+
+
+def test_every_fourth_bar_is_the_fill_leaving_the_fewest_misses_in_its_bar_and_the_next():
+    """`fill 0` is the groove, a miss on 1, with a kick played onto the next bar's line, where it meets the riff;
+    `fill 1` meets the note on 1 and leaves the next bar its miss; `fill 2` does both, a step farther off."""
+    near, own, both = ((8, 16), (4, 12)), ((0, 8), (4, 12)), ((0, 8, 16), (4, 12))
+    for seed in range(10):
+        assert picks(fills_pool(near, own, both), ON, 5, seed=seed, fills=True)[3].bar.key == "fill 2"
+    got = picks(fills_pool(near, own), ON, 8, fills=True)
     assert [p.fill for p in got] == [False, False, False, True] * 2
-    assert {got[3].bar.key, got[7].bar.key} == {"fill 1"}       # nearer the bar it replaces, fill 0 kicks in the rest
-    assert [p.replaces.index if p.fill else p.bar.index for p in got] == [0, 1, 2, 3] * 2
+    assert [p.bar.key for p in got if p.fill] == ["fill 0", "fill 1"]
+    assert [p.replaces.key for p in got if p.fill] == ["p", "p"]
 
 
-def test_fills_with_equal_conflicts_go_to_the_one_nearest_the_bar_replaced_then_the_seed():
-    drums = pool({"p": [((0,), (4,))] * 4}, fills=[((0, 1, 2), (4,)), ((0, 1), (4,)), ((0,), (4, 5)), ((0,), (6, 7, 8, 9))])
+def test_fills_with_equal_misses_go_to_the_one_nearest_the_bar_replaced_then_the_seed():
+    drums = fills_pool(((0, 1, 2), (4,)), ((0, 1), (4,)), ((0,), (4, 5)), ((0,), (6, 7, 8, 9)), groove=((0,), (4,)))
     got = {picks(drums, FULL, 4, seed=seed, fills=True)[3].bar.key for seed in range(30)}
     assert got == {"fill 1", "fill 2"}
     assert {picks(drums, FULL, 4, seed=seed, fills=True)[3].distance for seed in range(5)} == {1}
 
 
-def test_strike_takes_the_fill_with_the_fewest_misses_before_the_nearest():
-    drums = pool({"p": [((0,), (4,))] * 4}, fills=[((0,), (4,)), ((0, 4, 8, 12), (2, 6, 10, 14)), ((0, 9, 10), ())])
-    riff = f"{FULL}|{FULL}|{FULL}|{ON_BEATS}"
-    assert picks(drums, riff, fills=True)[3].bar.key == "fill 0"
-    assert picks(drums, riff, fills=True, strike=True)[3].bar.key == "fill 1"
+def test_a_fill_over_the_stroke_limit_at_the_riffs_tempo_is_not_picked():
+    """`fill 0` strikes every note of the riff in 27 strokes, 6.75 a second at its own 60 bpm and 13.5 at 120."""
+    every = "x" * 16
+    busy = drum_bars("fill 0", [(tuple(range(16)), (4, 8, 12))], tempo=60.0, hats=tuple(range(0, 16, 2)))[0]
+    plain = drum_bars("fill 1", [((0,), (4,))])[0]
+    drums = Pool(FOUR, pool({"p": [((0,), (4,))]}).patterns, (busy, plain), 0)
+    assert len(busy.notes) == 27
+    assert picks(drums, every, 4, fills=True)[3].bar.key == "fill 0"
+    assert picks(drums, every, 4, fills=True, bpm=120.0)[3].bar.key == "fill 1"
 
 
-def test_the_fit_counts_what_the_phrase_holds_fills_included():
-    drums = pool({"p": [((0,), (4,)), ((0, 9), (4, 10, 11)), ((3,), (5,)), ((0,), (4,))]}, fills=[((1,), (9,))])
+def test_the_fit_counts_misses_changes_and_how_many_patterns_are_a_beat():
+    """Two of three patterns are a beat at 120 bpm, `busy` not at 215; the phrase holds `p` and a fill."""
+    drums = joined(pool({"p": [BEAT, ((0,), (4,)), BEAT, BEAT], "busy": [((0, 1, 2, 3, 5, 6, 7, 8, 9), (4, 12))]},
+                        fills=[((0, 6), (4, 12))]),
+                   pool({"tom": [BEAT]}, toms=(6,)))
     bars = drums.patterns["p"]
-    phrase = [*(Pick(b, False, None) for b in bars[:3]), Pick(drums.fills[0], True, 4, bars[3])]
-    got = fit(drums, phrase, parse_lane(f"{FULL}|{HALF}|x---..x---------|{HALF}", FOUR))
-    assert got.bars == ((0, 0, 0), (1, 2, 0), (0, 1, 2), (0, 1, 0))
-    assert (got.rests, got.entries, got.changes) == (3, 3, 0)
-    assert (got.kicks, got.snares, got.met) == (1, 4, 1)
-    assert got.misses == 1 + 4 + 4 + 3
+    phrase = [*(Pick(b, False, None) for b in bars[:3]), Pick(drums.fills[0], True, 1, bars[3])]
+    riff = parse_lane(ON, FOUR)
+    assert fit(drums, phrase, riff, 120.0) == Fit(4, 0 + 2 + 0 + 2, 0, 2, 3, 120.0)
+    assert fit(drums, phrase, riff, 215.0) == Fit(4, 4, 0, 1, 3, 215.0)
+    assert fit(drums, phrase, riff) == Fit(4, 4, 0, 2, 3, None)
 
 
 def test_a_change_is_a_bar_that_is_not_the_one_after_the_pick_before_it():
-    drums = pool({"p": [((0,), (4,))] * 3, "q": [((0,), (4,))] * 3})
+    drums = pool({"p": [BEAT] * 3, "q": [BEAT] * 3})
     p, q = drums.patterns["p"], drums.patterns["q"]
     phrase = [Pick(b, False, 0) for b in (p[0], p[1], p[2], p[0], p[2], q[0], q[1], q[1])]
     assert fit(drums, phrase, parse_lane(FULL, FOUR)).changes == 3
 
 
 def test_a_change_is_counted_on_the_groove_under_a_fill():
-    drums = pool({"p": [((0,), (4,))]}, fills=[((0,), (4,))])
+    drums = pool({"p": [BEAT]}, fills=[BEAT])
     assert fit(drums, picks(drums, FULL, 5, fills=True), parse_lane(FULL, FOUR)).changes == 0
 
 
+AT_215 = ("every bar of a beat has a kick, a snare or sidestick on a beat after the first, 2 timekeeping strokes or more and no tom, "
+          "and plays at most 13.1 strokes a second, at most 5.4 of them timekeeping")
+
+
 def test_refusals():
-    drums = pool({"p": [((0,), (4,))]})
+    drums = pool({"p": [BEAT]})
     with pytest.raises(ValueError, match="^bar 1 of the riff has 12 step\\(s\\): a bar of 4/4 has 16$"):
         pick_riff(drums, 1, random.Random(1), riff=parse_lane("x...........", (3, 4)))
     with pytest.raises(ValueError, match="^the riff has no bar$"):
@@ -280,15 +207,39 @@ def test_refusals():
     for bars in (0, 4097):
         with pytest.raises(ValueError, match=f"^a phrase of {bars} bar\\(s\\): 1 to 4096$"):
             pick_riff(drums, bars, random.Random(1), riff=parse_lane(FULL, FOUR))
+    toms = pool({"t": [BEAT]}, toms=(6,))
+    with pytest.raises(ValueError) as refused:
+        picks(toms, ON, bpm=215.0)
+    assert str(refused.value) == f"none of the 1 pattern(s) is a beat at 215 bpm: {AT_215}"
+    with pytest.raises(ValueError) as refused:
+        picks(toms, ON)
+    assert str(refused.value) == f"none of the 1 pattern(s) is a beat at its own tempo: {AT_215}"
+    busy = Pool(FOUR, drums.patterns, drum_bars("fill 0", [(tuple(range(16)), tuple(range(16)))], hats=tuple(range(8))), 0)
+    assert len(busy.fills[0].notes) == 40
+    with pytest.raises(ValueError) as refused:
+        picks(busy, ON, fills=True, bpm=215.0)
+    assert str(refused.value) == "none of the 1 fill bar(s) plays at most 13.1 strokes a second at 215 bpm"
+    assert names(picks(busy, ON, bpm=215.0)) == [("p", 0)]
+
+
+def test_refusals_come_in_order_the_riff_then_the_beats_then_the_fills():
+    both = Pool(FOUR, pool({"t": [BEAT]}, toms=(6,)).patterns,
+                drum_bars("fill 0", [(tuple(range(16)), tuple(range(16)))], hats=tuple(range(8))), 0)
+    with pytest.raises(ValueError, match="^none of the 1 pattern"):
+        picks(both, ON, fills=True, bpm=215.0)
+    with pytest.raises(ValueError, match="^a phrase of 0 bar"):
+        pick_riff(both, 0, random.Random(1), riff=parse_lane(ON, FOUR), fills=True, bpm=215.0)
+    with pytest.raises(ValueError, match="^bar 1 of the riff has 12"):
+        pick_riff(both, 1, random.Random(1), riff=parse_lane("x...........", (3, 4)), fills=True, bpm=215.0)
 
 
 def test_a_riff_changes_nothing_in_what_generate_picks_without_one():
-    drums = pool({"a": [((0,), (4,)), ((0, 3), (4,))], "b": [((0, 8), (4, 12))]}, fills=[((0,), (5,))])
+    drums = pool({"a": [BEAT, ((0, 3), (4,))], "b": [((0, 8), (4, 12))]}, fills=[((0,), (5,))])
     before = generate(drums, 12, random.Random(5), fills=True)
-    picks(drums, HALF, 12, seed=5, fills=True)
+    picks(drums, FULL, 12, seed=5, fills=True)
     assert generate(drums, 12, random.Random(5), fills=True) == before
 
 
 def test_a_phrase_may_be_4096_bars():
-    drums = pool({"p": [((0,), (4,))]})
+    drums = pool({"p": [BEAT]})
     assert len(picks(drums, FULL, 4096)) == 4096

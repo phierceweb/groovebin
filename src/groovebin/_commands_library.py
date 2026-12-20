@@ -14,7 +14,7 @@ from pw_foundation.utils.io import atomic_write_bytes
 
 from . import _views, _views_library
 from ._files import is_file, named, read_song, refuse_overwrite, track_indices
-from ._follow import read_riff, riff_file, typed_meter, with_riff_tempo
+from ._follow import read_riff, riff_bpm, riff_file, typed_meter, with_riff_tempo
 from ._parsers import default_db
 from ._given import given
 from .library.drum_picker import pick_drums
@@ -22,6 +22,7 @@ from .library.generate import Pick, load_pool, phrase, phrase_song
 from .library.groove import VOICES, file_rhythm, landing_bar, rhythm
 from .library.groove_text import lane, parse_rhythm, rhythm_text
 from .library.index import build, refuse_source
+from .library.pattern import bar_ticks
 from .library.riff import fit, pick_riff
 from .library.search import failed, get, pattern_rhythm, query_bars, search, similar
 from .library.show import show
@@ -118,7 +119,8 @@ def cmd_generate(args: argparse.Namespace) -> int:
     seed = args.seed if args.seed is not None else secrets.randbelow(2**32)
     pick: Callable[..., list[Pick]] | None = None
     if riff is not None:
-        pick = partial(pick_riff, riff=riff.bars, strike=args.strike)
+        bpm = riff_bpm(riff, bars * bar_ticks(sig))
+        pick = partial(pick_riff, riff=riff.bars, bpm=bpm)
     elif args.rhythm is not None:
         typed, voices = parse_rhythm(args.rhythm)
         if VOICES.index("hands") in voices:
@@ -129,7 +131,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
     atomic_write_bytes(args.out, write(with_riff_tempo(phrase_song(ph), riff, ph.ticks)))
     print("\n".join(_views_library.picked(pool, ph, typed=args.rhythm is not None)))
     if riff is not None:
-        print("\n".join(_views_library.followed(riff.name, fit(pool, ph.picks, riff.bars), strike=args.strike)))
+        print("\n".join(_views_library.followed(riff.name, fit(pool, ph.picks, riff.bars, bpm))))
         if riff.skipped_meters:
             print(_views.meter_warning(riff.skipped_meters, riff.name))
     print(f"out : {given(args.out)}")

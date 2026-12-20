@@ -1,204 +1,226 @@
-"""The riff rule in the usage page's own words, over generated pools and riffs: each sentence beside what checks it."""
+"""`riff_claims`' sentences checked over generated pools, riffs, tempos and meters, on the notes the phrase writes."""
 
 import random
-import re
+from collections import Counter
 from fractions import Fraction
+from functools import partial
 from itertools import product
 
-from doc_sentences import holds, section
-from riff_cases import picks, pool
+from riff_claims import (A_BEAT, A_BEAT_STEPS, A_FILE, A_MISS, CHANGE, IN_ORDER, THE_PHRASE, WHOLE, KIT, MOST, MOST_KEEPING, STEPS, a_beat, at_most, in_order, is_whole_beat,
+                         keeps_time, riff_onsets, said, score, struck)
 
 from groovebin.events import Note
-from groovebin.library.riff import fit, parse_lane, riff_bars
+from groovebin.library.generate import TIMING, Bar, Pool, carried, families, onsets, phrase, phrase_song
+from groovebin.library.groove import sidesticks
+from groovebin.library.pattern import SIXTEENTH
+from groovebin.library.riff import fit, parse_lane, pick_riff, riff_bars
+from groovebin.maps import drum_map
+from groovebin.midi import read, write
 from groovebin.timing import MeterMap
 
-A_REST = ("A rest is silence in the riff for an eighth note or longer, counted across bar lines; the time before its first "
-          "bar and after its last is silent.")
-AN_ENTRY = "An entry is a riff note that starts where a rest ends."
-A_CONFLICT = ("A conflict is a kick in a rest, a snare in a rest, or an entry with neither a kick nor a snare on its "
-              "sixteenth.")
-SILENT = ("A bar the riff is silent all through asks nothing: it has no conflict, and is not counted as a bar with a "
-          "rest.")
-THE_PHRASE = ("The phrase is the sequence of bars with the fewest conflicts, where a change of pattern, as `--rhythm` "
-              "counts one, adds one.")
-EQUALS = ("Of equal sequences it is the one that enters the fewest patterns past their first bar, and then the seed's.")
-A_STROKE = ("A kick or a snare counts on the sixteenth nearest its start, so one played just ahead of a bar line counts in "
-            "the bar after it, not its own; a sidestick counts as a snare.")
-A_FILL = ("With `--fills`, every fourth bar is the fill that leaves the phrase the fewest conflicts, and of those the one "
-          "nearest the groove bar it replaces; the groove bars are those picked without `--fills`.")
-A_MISS = ("A miss is a sixteenth with a kick or a snare where no riff note starts, or a riff note that starts with neither; "
-          "a bar where no riff note starts has none.")
-A_STRIKE = ("Of the sequences with the fewest conflicts and changes of pattern, added up, `--strike` takes the one with the "
-            "fewest misses, before any other tie is broken, and so too of the fills that leave the fewest conflicts.")
-A_FILE = ("A file's riff runs from bar 1 to the bar its last note starts in, or to the next bar where that start rounds "
-          "onto the bar line, and is refused where the meter changes inside it.")
+TAGS = (None, 60.0, 90.0, 120.0, 180.0, 240.0)
+BPMS = (None, 80.0, 120.0, 215.0)
+EARLY = 20       # ticks ahead of a bar line: rounds onto it, and still does moved by the phrase's timing
+EDGES = ("strokes at the limit", "strokes over", "timekeeping at the limit", "timekeeping over", "two timekeeping",
+         "one timekeeping", "no kick", "a kick only onto the next line", "no backbeat", "a tom")
 
 
-STEPS = 8
-TWO = (2, 4)
+def built(key, index, count, notes, sig, tempo):
+    kick_snare, side = families(KIT), sidesticks(KIT)
+    held = tuple(sorted((Note(t, 30, 10, p, 90) for t, p in notes), key=lambda n: (n.tick, n.pitch)))
+    steps = STEPS[sig]
+    return Bar(key, key, index, count, held, onsets(held, steps, kick_snare), tempo, KIT,
+               carried(held, steps, (kick_snare[0], kick_snare[1] | side)), onsets(held, steps, (side, frozenset())))
 
 
-def said(*sentences):
-    text = section("docs/usage.md", "### groovebin generate")
-    return all(holds(text, sentence) for sentence in sentences)
+def find(name):
+    return drum_map(KIT).find(name)
 
 
+def most(limit, sig, tempo, otherwise):
+    return max(n for n in range(200) if at_most(n, limit, sig, tempo)) if tempo else otherwise
 
-def typed(rng, bars, steps=STEPS):
-    """A lane of ``bars`` bars of ``steps``: runs of silence and notes of 1 to 4 steps, with a bar of silence now and
-    then in 2/4."""
+
+def some_bar(rng, sig, tempo, edge):
+    """A bar of notes near a beat, or with ``edge`` at or one past one rail. Strokes onto the next line sit `EARLY`
+    ahead of it, every other note at least 25 ticks from a bar line but those on the first step."""
+    steps, beat = STEPS[sig], A_BEAT_STEPS[sig]
+    span, notes = steps * SIXTEENTH, []
+    kicks = set() if edge in ("no kick", "a kick only onto the next line") else {0} | {s for s in range(steps) if rng.random() < 0.15}
+    backbeat = [s for s in range(beat, steps, beat)]
+    if edge == "no backbeat":
+        snares = {s for s in range(steps) if s not in backbeat and rng.random() < 0.2}
+    else:
+        snares = {rng.choice(backbeat)} | {s for s in range(steps) if rng.random() < 0.1}
+    side = rng.random() < 0.25
+    notes += [(s * SIXTEENTH, find("kick")) for s in kicks]
+    notes += [(s * SIXTEENTH, find("sidestick" if side and s in backbeat else "snare")) for s in snares]
+    if edge == "a kick only onto the next line" or rng.random() < 0.15:
+        notes.append((span - EARLY, find("kick")))
+    if rng.random() < 0.15:
+        notes.append((span - EARLY, find(rng.choice(("snare", "sidestick")))))
+    keep_most = most(MOST_KEEPING, sig, tempo, 8)
+    keeping = {"timekeeping at the limit": keep_most, "timekeeping over": keep_most + 1, "two timekeeping": 2,
+               "one timekeeping": 1}.get(edge, rng.randint(2, max(2, min(keep_most, 6))))
+    hands = [find(rng.choice(("hihat closed", "hihat closed", "hihat open", "ride", "cymbal"))) for _ in range(keeping)]
+    notes += [(j * span // keeping, pitch) for j, pitch in enumerate(hands)]
+    notes += [(60 + 480 * j, find("hihat pedal")) for j in range(rng.choice((0, 0, 1, 2)))]
+    if edge == "a tom":
+        notes.append((rng.randrange(steps) * SIXTEENTH, find("tom")))
+    target = {"strokes at the limit": most(MOST, sig, tempo, 30), "strokes over": most(MOST, sig, tempo, 30) + 1}.get(edge)
+    if target is not None:
+        notes += [(30 + 60 * j, find("tambourine")) for j in range(max(target - len(notes), 0))]
+    return notes
+
+
+def typed(rng, bars, steps):
+    """A lane of ``bars`` bars of ``steps``: runs of silence and notes of 1 to 4 steps."""
     cells = ""
     while len(cells) < bars * steps:
         cells += "." * rng.choice((0, 0, 1, 2, 3, 9)) + ("x" + "-" * rng.choice((0, 1, 1, 3)))
     return "|".join(cells[:bars * steps][k:k + steps] for k in range(0, bars * steps, steps))
 
 
-def truth(lane, bars, steps=STEPS):
-    """Per bar of ``steps``, read off the typed cells: its rest steps, its entries and its onsets, as sets."""
-    one = lane.split("|")
-    cells = "".join(one[k % len(one)] for k in range(bars))
-    padded = f"..{cells}.."
-    rest = {i - 2 for m in re.finditer(r"\.\.+", padded) for i in range(*m.span())}
-    out = []
-    for k in range(bars):
-        here = range(k * steps, (k + 1) * steps)
-        silent = all(cells[i] == "." for i in here)
-        out.append((set() if silent else {i % steps for i in here if i in rest},
-                    {i % steps for i in here if cells[i] == "x" and i - 1 in rest},
-                    {i % steps for i in here if cells[i] == "x"}))
-    return out
+def drawn_lane(rng, patterns, sig, bars):
+    """A riff whose bars are the kicks and snares of bars of the pool, a first bar of a pattern or the bar after the
+    one before, each drawn at random."""
+    bar, out = None, []
+    for _ in range(bars):
+        if bar is None or rng.random() < 0.5:
+            bar = rng.choice(list(patterns.values()))[0]
+        else:
+            bar = patterns[bar.key][(bar.index + 1) % bar.count]
+        kick, snare = struck(bar.notes, sig)
+        out.append("".join("x" if s in kick | snare else "." for s in range(STEPS[sig])))
+    return "|".join(out)
 
 
-def heard(seq, played):
-    """Per bar, the kick and the snare steps heard: each bar's strokes laid from its own line, as ``played`` gives them
-    for the bar's key and index (kick, snare, sidestick, the last heard as a snare), one at step `STEPS` falling on the
-    next bar's first step and past the last bar nowhere."""
-    out = [(set(), set()) for _ in seq]
-    for k, bar in enumerate(seq):
-        for voice, lane in enumerate(played[bar.key, bar.index]):
-            for at in (k * STEPS + s for s in lane):
-                if at < len(seq) * STEPS:
-                    out[at // STEPS][min(voice, 1)].add(at % STEPS)
-    return out
-
-
-def counts(seq, wanted, played):
-    """Each bar's (conflicts, misses)."""
-    return [(len(kick & rests) + len(snare & rests) + len(entries - kick - snare), len((kick | snare) ^ onsets) if onsets else 0)
-            for (kick, snare), (rests, entries, onsets) in zip(heard(seq, played), wanted, strict=True)]
-
-
-def score(seq, wanted, played):
-    """(conflicts and changes of pattern, misses, patterns entered past their first bar)."""
-    cost, missed = (sum(each) for each in zip(*counts(seq, wanted, played), strict=True))
-    late = 0
-    for k, bar in enumerate(seq):
-        before = seq[k - 1] if k else None
-        follows = before is not None and before.key == bar.key and bar.index == (before.index + 1) % bar.count
-        cost += k > 0 and not follows
-        late += not follows and bar.index != 0
-    return cost, missed, late
-
-
-def some_bar(rng, sparse, onto, side):
-    """Kick steps, snare steps and, in one bar in three with ``side``, sidestick steps; with ``onto``, any may also be
-    played onto the next bar's line."""
-    return tuple(tuple(s for s in range(STEPS) if rng.random() < sparse) + (STEPS,) * (rng.random() < onto)
-                 for _ in range(3 if side and rng.random() < 1 / 3 else 2))
-
-
-def cases(count):
-    """Half the pools have no bar that plays onto the next line, and half no sidestick."""
+def cases(count, *, most_bars=4):
+    """Pools of 1 to 6 patterns of 1 to 4 bars in 2/4, 4/4 and 6/8, half their bars at or one past a rail, each
+    pattern tagged or not; a riff typed at random, a tempo or none, fills, and a seed."""
     for case in range(count):
         rng = random.Random(case)
-        sparse, onto, side = rng.choice((0.15, 0.35)), rng.choice((0, 0.4)), rng.random() < 0.5
-        patterns = {f"p{p}": [some_bar(rng, sparse, onto, side) for _ in range(rng.randint(1, 3))] for p in range(rng.randint(1, 3))}
-        fills = [some_bar(rng, sparse, onto, side) for _ in range(rng.randint(1, 4))]
-        played = {(key, i): bar for key, bars in patterns.items() for i, bar in enumerate(bars)}
-        played |= {(f"fill {i}", 0): bar for i, bar in enumerate(fills)}
-        length = rng.randint(1, 4)
-        yield case, pool(patterns, fills, TWO), typed(rng, rng.randint(1, length + 1)), length, played
+        sig, bpm = rng.choice(list(STEPS)), rng.choice(BPMS)
+        patterns = {}
+        for p in range(rng.randint(1, 6)):
+            tag, length = rng.choice(TAGS), rng.randint(1, 4)
+            edges = [rng.choice(EDGES) if rng.random() < 0.5 else None for _ in range(length)]
+            read_at = bpm if bpm is not None else tag
+            patterns[f"p{p}"] = tuple(built(f"p{p}", i, length, some_bar(rng, sig, read_at, e), sig, tag)
+                                      for i, e in enumerate(edges))
+        fills = []
+        for f in range(rng.randint(1, 3)):
+            tag = rng.choice(TAGS)
+            read_at = bpm if bpm is not None else tag
+            edge = rng.choice(("strokes at the limit", "strokes over", "a tom", None))
+            fills.append(built(f"fill {f}", 0, 1, some_bar(rng, sig, read_at, edge), sig, tag))
+        bars, lane = rng.randint(1, most_bars), ""
+        while "x" not in lane:
+            lane = (typed(rng, rng.randint(1, bars + 1), STEPS[sig]) if rng.random() < 0.5
+                    else drawn_lane(rng, patterns, sig, rng.randint(1, bars)))
+        yield case, Pool(sig, patterns, tuple(fills), 0), lane, bars, bpm, rng
 
 
-def blind(played):
-    """``played`` with no stroke onto a next line."""
-    return {key: tuple(tuple(s for s in lane if s < STEPS) for lane in bar) for key, bar in played.items()}
+def write_phrase(drums, lane, bars, bpm, seed, fills):
+    riff = parse_lane(lane, drums.sig)
+    ph = phrase(drums, bars=bars, seed=seed, fills=fills, pick=partial(pick_riff, riff=riff, bpm=bpm))
+    return ph, read(write(phrase_song(ph))).tracks[1].notes
 
 
-def no_sidestick(played):
-    return {key: bar[:2] for key, bar in played.items()}
+def cut(notes, sig, bars):
+    """The notes read back, a bar each: a note belongs to the bar its start falls in, give or take the phrase's
+    timing."""
+    span = STEPS[sig] * SIXTEENTH
+    out = [[] for _ in range(bars)]
+    for n in notes:
+        out[min((n.tick + TIMING) // span, bars - 1)].append(Note(n.tick - (n.tick + TIMING) // span * span, n.length,
+                                                                   n.channel, n.pitch, n.velocity))
+    return out
 
 
-def test_no_sequence_of_the_pools_bars_costs_less_than_the_picks():
-    """With --strike too, whose misses are compared only where the cost is equal."""
-    assert said(A_REST, AN_ENTRY, A_CONFLICT, SILENT, THE_PHRASE, EQUALS, A_MISS, A_STRIKE)
-    strike_mattered = changed = conflicted = onto_counted = onto_avoided = side_counted = side_avoided = 0
-    for case, drums, lane, bars, played in cases(800):
-        if "x" not in lane:
+def refused(drums, bpm, fills):
+    groove_ok = any(is_whole_beat(bars, drums.sig, bpm) for bars in drums.patterns.values())
+    fill_ok = any(at_most(len(f.notes), MOST, drums.sig, bpm if bpm is not None else f.tempo) for f in drums.fills)
+    return not groove_ok or fills and not fill_ok
+
+
+def test_every_groove_bar_written_is_a_beat():
+    reached = Counter()
+    for case, drums, lane, bars, bpm, rng in cases(500):
+        fills = rng.random() < 0.5
+        bars += 4 * fills
+        try:
+            ph, back = write_phrase(drums, lane, bars, bpm, case % 4, fills)
+        except ValueError:
+            assert refused(drums, bpm, fills), case
+            reached["refused"] += 1
             continue
-        wanted = truth(lane, bars)
-        every = [score(seq, wanted, played) for seq in product(drums.bars, repeat=bars)]
-        plain, strike = ([p.bar for p in picks(drums, lane, bars, case, strike=on)] for on in (False, True))
-        assert score(plain, wanted, played)[::2] == min((cost, late) for cost, _, late in every), case
-        assert score(strike, wanted, played) == min(every), case
-        assert score(strike, wanted, played)[0] == score(plain, wanted, played)[0], case
-        strike_mattered += score(strike, wanted, played)[1] < score(plain, wanted, played)[1]
-        changed += any(a.key != b.key for a, b in zip(plain, plain[1:], strict=False))
-        conflicted += score(plain, wanted, played)[0] > 0
-        unseen = min(product(drums.bars, repeat=bars), key=lambda seq: score(seq, wanted, blind(played)))
-        onto_counted += score(unseen, wanted, played)[0] != score(unseen, wanted, blind(played))[0]
-        onto_avoided += score(unseen, wanted, played)[0] > score(plain, wanted, played)[0]
-        unheard = min(product(drums.bars, repeat=bars), key=lambda seq: score(seq, wanted, no_sidestick(played)))
-        side_counted += score(unheard, wanted, played)[0] != score(unheard, wanted, no_sidestick(played))[0]
-        side_avoided += score(unheard, wanted, played)[0] > score(plain, wanted, played)[0]
-    assert min(strike_mattered, changed, conflicted, onto_counted, onto_avoided, side_counted, side_avoided) >= 20
+        written = cut(back, drums.sig, bars)
+        for k, (p, notes) in enumerate(zip(ph.picks, written, strict=True)):
+            tempo = bpm if bpm is not None else p.bar.tempo
+            if p.fill:
+                assert at_most(len(notes), MOST, drums.sig, tempo), (case, k)
+                reached["a fill"] += 1
+                continue
+            assert a_beat(notes, drums.sig, tempo, written[k - 1] if k else ()), (case, k)
+            assert a_beat(notes, drums.sig, tempo), (case, k)    # its own kick, nothing played onto its line
+            reached[f"{drums.sig} at {bpm}"] += 1
+        assert not refused(drums, bpm, fills), case
+        for bars_ in drums.patterns.values():
+            for b in bars_:
+                tempo = bpm if bpm is not None else b.tempo
+                if tempo is None:
+                    continue
+                strokes, keeping = len(b.notes), sum(keeps_time(n.pitch) for n in b.notes)
+                reached["strokes at the limit"] += strokes == most(MOST, drums.sig, tempo, 0)
+                reached["strokes over"] += strokes == most(MOST, drums.sig, tempo, 0) + 1
+                reached["timekeeping at the limit"] += keeping == most(MOST_KEEPING, drums.sig, tempo, 0)
+                reached["timekeeping over"] += keeping == most(MOST_KEEPING, drums.sig, tempo, 0) + 1
+    print(sorted(reached.items()))
+    assert min(reached.values()) >= 10, reached
+    assert len(reached) == 4 + len(STEPS) * len(BPMS) + 2, reached
+    assert said(A_BEAT)
 
 
-def fill_rank(fill, k, got, wanted, played, strike):
-    """With ``fill`` as bar ``k`` of the phrase: the phrase's conflicts, its misses with ``strike``, and the fill's
-    steps inside its bar from the bar it replaces."""
-    written = [fill if at == k else p.bar for at, p in enumerate(got)]
-    cost, missed = (sum(each) for each in zip(*counts(written, wanted, played), strict=True))
-    (kick, snare), (its_kick, its_snare) = (blind(played)[b.key, b.index][:2] for b in (fill, got[k].replaces))
-    return cost, missed if strike else 0, len(set(kick) ^ set(its_kick)) + len(set(snare) ^ set(its_snare))
-
-
-def test_each_fill_has_the_fewest_conflicts_and_the_groove_is_the_one_picked_without_fills():
-    assert said(A_FILL, A_STRIKE)
-    chosen_by = {"conflicts": 0, "misses": 0, "nearness": 0, "the next bar's conflicts": 0}
-    for case, drums, lane, _, played in cases(150):
-        if "x" not in lane:
+def test_every_pattern_picked_is_a_beat_in_every_bar_and_is_entered_at_its_first_bar_and_played_in_order():
+    seen = Counter()
+    for case, drums, lane, bars, bpm, rng in cases(500, most_bars=8):
+        fills = rng.random() < 0.5
+        if refused(drums, bpm, fills):
             continue
-        for strike in (False, True):
-            got = picks(drums, lane, 8, case, fills=True, strike=strike)
-            wanted = truth(lane, 8)
-            assert [p.replaces or p.bar for p in got] == [p.bar for p in picks(drums, lane, 8, case, strike=strike)], case
-            for k in (3, 7):
-                ranks = sorted(fill_rank(f, k, got, wanted, played, strike) for f in drums.fills)
-                assert fill_rank(got[k].bar, k, got, wanted, played, strike) == ranks[0], case
-                unseen = sorted(fill_rank(f, k, got, wanted, blind(played), strike) for f in drums.fills)
-                chosen_by["the next bar's conflicts"] += (ranks[0][0] - ranks[-1][0]) != (unseen[0][0] - unseen[-1][0])
-                if len(ranks) > 1:
-                    chosen_by["conflicts"] += ranks[0][0] < ranks[1][0]
-                    chosen_by["misses"] += ranks[0][0] == ranks[1][0] and ranks[0][1] < ranks[1][1]
-                    chosen_by["nearness"] += ranks[0][:2] == ranks[1][:2] and ranks[0][2] < ranks[1][2]
-    assert min(chosen_by.values()) >= 10, chosen_by
+        got = pick_riff(drums, bars, random.Random(case), fills=fills, riff=parse_lane(lane, drums.sig), bpm=bpm)
+        grooves = [p.replaces or p.bar for p in got]
+        for b in grooves:
+            assert is_whole_beat(drums.patterns[b.key], drums.sig, bpm), case
+        assert grooves[0].index == 0, case
+        for a, b in zip(grooves, grooves[1:], strict=False):
+            assert b.index == 0 or (b.key == a.key and b.index == a.index + 1), case
+            seen["looped"] += b.key == a.key and b.index == 0 and a.index == a.count - 1 and a.count > 1
+            seen["changed"] += b.key != a.key
+        seen["left out"] += any(not is_whole_beat(bars_, drums.sig, bpm) for bars_ in drums.patterns.values())
+    assert min(seen.values()) >= 20, seen
+    assert said(WHOLE, IN_ORDER)
 
 
-def test_the_same_pool_riff_seed_and_options_give_the_same_picks_and_the_counts_are_the_rules():
-    for case, drums, lane, bars, played in cases(300):
-        if "x" not in lane:
+def test_no_sequence_of_beats_costs_less_than_the_picks():
+    seen = Counter()
+    for case, drums, lane, bars, bpm, _ in cases(1000):
+        if refused(drums, bpm, False):
             continue
-        bars += 4 * (case // 2 % 2)
-        options = {"fills": case % 2 == 0, "strike": case % 3 == 0}
-        got = picks(drums, lane, bars, case, **options)
-        assert got == picks(drums, lane, bars, case, **options)
-        wanted, counted = truth(lane, bars), fit(drums, got, parse_lane(lane, TWO))
-        each = counts([p.bar for p in got], wanted, played)
-        assert [b.total for b in counted.bars] == [conflicts for conflicts, _ in each], case
-        assert counted.misses == sum(missed for _, missed in each), case
-        assert (counted.rests, counted.entries) == (sum(bool(w[0]) for w in wanted), sum(len(w[1]) for w in wanted)), case
-        assert [p.distance for p in got if not p.fill] == [c for (c, _), p in zip(each, got, strict=True) if not p.fill], case
+        beats = Pool(drums.sig, {k: v for k, v in drums.patterns.items() if is_whole_beat(v, drums.sig, bpm)}, (), 0)
+        wanted = riff_onsets(lane, bars)
+        best = min(score(seq, drums.sig, wanted) for seq in in_order(beats, bars))
+        picked = pick_riff(drums, bars, random.Random(case), riff=parse_lane(lane, drums.sig), bpm=bpm)
+        got = [p.bar for p in picked]
+        assert score(got, drums.sig, wanted) == best, case
+        counted = fit(drums, picked, parse_lane(lane, drums.sig), bpm)
+        assert counted.misses + CHANGE * counted.changes == best, case
+        seen["a change"] += any(a.key != b.key for a, b in zip(got, got[1:], strict=False))
+        seen["a miss"] += best > 0
+        seen["a stroke onto a line"] += any(b.carried for b in got)
+        seen["no miss"] += best == 0
+    assert min(seen.values()) >= 20, seen
+    assert said(A_MISS, THE_PHRASE)
 
 
 def test_a_files_riff_ends_in_the_bar_its_last_note_starts_in_or_the_next_where_the_start_rounds_onto_the_line():

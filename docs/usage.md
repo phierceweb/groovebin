@@ -9,6 +9,7 @@ Every command and flag. For five jobs from start to finish, each command with wh
 - [Commands](#commands)
   - [groovebin remap](#groovebin-remap)
   - [groovebin notes](#groovebin-notes)
+  - [groovebin diff](#groovebin-diff)
   - [groovebin tempo](#groovebin-tempo)
   - [groovebin key](#groovebin-key)
   - [groovebin transform](#groovebin-transform)
@@ -37,8 +38,8 @@ groovebin needs Python 3.12 or newer. From a checkout, for development:
 ## Commands
 
 `groovebin --version` prints the installed version. A MIDI file a command reads or writes is a Standard
-MIDI File, format 0 or 1. An error is one line on stderr and exit status 1; a malformed command line
-prints its usage and exits 2. Text from the command line that holds a character Python does not count as printable
+MIDI File, format 0 or 1. An error is one line on stderr and exit status 1 (2 for `groovebin diff`, whose 1 means the files
+differ); a malformed command line prints its usage and exits 2. Text from the command line that holds a character Python does not count as printable
 (`str.isprintable`), a tab or a line break among them, is shown in quotes as `repr` writes it, on stdout and in an
 error: as typed, or the part of it a refusal names, or as the file name of a path typed, but `--db`, `--csv` and
 `index`'s folder as `pathlib` writes them. Python's usage error for an abbreviated flag that could match several
@@ -99,6 +100,54 @@ listing says how many, as `groovebin remap` does.
 |---|---|
 | `--map MAP` | name each note's stroke from this map (`-` when the map has none) |
 | `--track N` | list only track N, counting from 1; repeat for more tracks |
+
+### groovebin diff
+
+    groovebin diff A.mid B.mid --map gm
+
+Says exactly where two MIDI files differ: every note (start, length, channel, pitch, velocity and note-off velocity),
+every other event, the order of what shares a tick, and each track's end, as a read keeps them ([What a read and write
+keeps](#what-a-read-and-write-keeps)). It writes nothing and allows no tolerance: a note moved by one tick, or
+re-pitched by `groovebin remap`, is one note only in the first file and one only in the second.
+
+`diff` exits 0 when it finds no difference, 1 when it finds one, and 2 when it could not compare them. It also exits 2
+if its output pipe closes before it has written everything. Two files that differ only in their bytes are the same,
+and the line says the bytes differ unless `--track` limits the comparison.
+
+    old.mid -> new.mid: 1 note(s) changed, 1 only in the first, 1 only in the second, 2 other event(s) differ
+    track 1: 2 other event(s) differ
+      - bar    1.000  tempo 120 bpm
+      + bar    1.000  tempo 100 bpm
+    track 2 'Drums': 1 of 4 note(s) changed (1 velocity), 1 only in the first, 1 only in the second
+      ~ bar    1.000  ch 10  note  36  vel 100 -> 112  Bass Drum 1
+      - bar    1.125  ch 10  note  42  vel  70  len     60  Closed Hi Hat
+      + bar    1.125  ch 10  note  46  vel  70  len     60  Open Hi-Hat
+
+The first line counts what differs. Then come the format, PPQ and track count where they differ, and each track that
+differs, its lines in time order: `~` a note in both files with what changed, `-` a note or event only in the first
+file, `+` only in the second. Every line under a track is a difference, and the lines account for every note and event: the first
+file, less what is only in it, plus what is only in the second, with each changed note's fields set, holds the second
+file's notes and events.
+
+- Bars are each file's own, as `groovebin notes` prints them. Positions and lengths are compared in quarter notes, so
+  the same music at PPQ 480 and at 960 differs only in its `PPQ` line.
+- Tracks are paired by number. A track one file alone holds is one line with its counts.
+- An order line marks a tick whose events, or whose unchanged notes of one pitch and length, a read keeps in another
+  order.
+- Lines that would read the same, and a `~` line that could stand for another note of its tick, channel and pitch,
+  end with what they stand for in brackets: a note's tick, velocity, length and note-off velocity, or an event's tick
+  and bytes.
+
+`--json` gives the same as data: `same`, `bytes_differ`, `format`, `ppq` and `track_count` as `[first, second]`
+where they differ (else `null`), `tracks_only_first` and `tracks_only_second`, and in `tracks` each track both files
+hold that differs, with its `changed`, `only_first`, `only_second`, `events_only_first`, `events_only_second`,
+`reordered`, `notes_reordered` and `end`, each note and event at its tick and bar in its own file.
+
+| Flag | |
+|---|---|
+| `--map MAP` | name each note's stroke, or keyswitch, from this map (`-` where it names none) |
+| `--track N` | compare only track N, counting from 1; repeat for more tracks. The format, PPQ and track count are compared all the same |
+| `--json` | the differences as JSON |
 
 ### groovebin tempo
 
@@ -664,7 +713,7 @@ print, and says so.
     groovebin generate --meter 4/4 --bars 16 --role verse -o verse.mid \
         --rhythm "kick=..x.....x.......|x.......x.x...x. snare=....x.......x..."
     groovebin generate --follow bass.mid --follow-map ezbass --role verse --fills -o verse.mid
-    groovebin generate --follow "x-x-x-x-x-x-....|x---....x-x-x-x-" --meter 4/4 --bars 8 --strike -o verse.mid
+    groovebin generate --follow "x-x-x-x-x-x-....|x---....x-x-x-x-" --meter 4/4 --bars 8 -o verse.mid
 
 Writes a drum phrase picked bar by bar from the library: a picker over real bars, not a model. The
 first bar starts a pattern; each next bar has the kick and snare onsets (the notes each pattern's drum
@@ -684,32 +733,41 @@ fits; among equal sequences a pattern starts on its first bar, and the seed deci
 their own hands, velocities and timing. With `--fills`, every fourth bar is still the fill nearest the groove
 bar it replaces. The listing adds how many bars are exact, the steps off and the changes of pattern.
 
-`--follow` picks the bars to sit with a riff: a bass or guitar part's rhythm, from a `.mid` file or typed as one
-lane. In a lane each character is a sixteenth: `x` a note starting, `-` a note still sounding, `.` silence, with `|`
-between bars, each bar the meter's length. In a file a note sounds from the sixteenth its start rounds to up to the
-sixteenth its end rounds to, and for one at least.
+`--follow` picks beats to go with a riff: a bass or guitar part's rhythm, from a `.mid` file or typed as one lane.
+In a lane each character is a sixteenth: `x` a note starting, `-` a note still sounding, `.` silence, with `|`
+between bars, each bar the meter's length. In a file a note starts on the sixteenth nearest its start.
 
-- A rest is silence in the riff for an eighth note or longer, counted across bar lines; the time before its first bar
-  and after its last is silent.
-- An entry is a riff note that starts where a rest ends.
-- A conflict is a kick in a rest, a snare in a rest, or an entry with neither a kick nor a snare on its sixteenth. A bar
-  the riff is silent all through asks nothing: it has no conflict, and is not counted as a bar with a rest.
-- A kick or a snare counts on the sixteenth nearest its start, so one played just ahead of a bar line counts in the
-  bar after it, not its own; a sidestick counts as a snare.
+A groove bar plays at most 13.1 strokes a second, at most 5.4 of them timekeeping (the hi-hat but not its pedal, the
+ride and the cymbals), and has a kick, a snare or sidestick on a beat after the first, two timekeeping strokes or
+more and no tom. A pattern is picked only if every bar of it is a beat. A phrase enters a pattern at its first bar
+and plays its bars in order, the last followed by the first.
 
-The phrase is the sequence of bars with the fewest conflicts, where a change of pattern, as `--rhythm` counts one,
-adds one. Of equal sequences it is the one that enters the fewest patterns past their first bar, and then the seed's.
-With `--fills`, every fourth bar is the fill that leaves the phrase the fewest conflicts, and of those the one nearest
-the groove bar it replaces; the groove bars are those picked without `--fills`. No bar is edited to fit: the listing
-counts the kicks and snares in a rest, the entries met and the changes of pattern, and names each bar with a conflict.
-The counts are of the patterns as the library holds them: the timing each note is then given can write a stroke
-near midway between two sixteenths on either one.
+- A beat of the bar is the meter's own: a quarter note in 4/4 and 3/4, a dotted quarter in 6/8 and 12/8.
+- Every note of a bar is one of its strokes, the hi-hat's pedal, ghost notes and percussion included, and one played
+  just ahead of the next bar line is a stroke of the bar that holds it.
+- The strokes a second are read at the riff file's fastest tempo up to the phrase's end, so a slower passage gets
+  beats that would also pass at the fastest. A typed lane, or a file with no tempo, has none: each pattern is then
+  read at its own tagged tempo, a pattern with no tag passes both limits, and a later pattern can play faster than
+  its own tempo. `--tempo` holds the pool to the tempos given.
 
-`--strike` is for a riff the drums should hit, such as a bassline built on the kick. A miss is a sixteenth with a kick
-or a snare where no riff note starts, or a riff note that starts with neither; a bar where no riff note starts has
-none. Of the sequences with the fewest conflicts and changes of pattern, added up, `--strike` takes the one with the
-fewest misses, before any other tie is broken, and so too of the fills that leave the fewest conflicts. The listing
-adds the misses.
+A miss is a sixteenth with a kick or a snare where no riff note starts, or a riff note that starts with neither; a
+bar where no riff note starts has none. A kick or a snare counts on the sixteenth nearest its start, so one played
+just ahead of a bar line counts in the bar after it, not its own; a sidestick counts as a snare.
+
+The phrase is the sequence of beats with the fewest misses, a change of pattern counting as 3. A change of pattern is
+any bar that is not the bar after the pick before it in its own pattern, as `--rhythm` counts one, so starting a
+pattern again before its last bar is one. Of equal sequences it is the one whose bars' tagged tempos are nearest the
+riff's by ratio, half and double it counting as equally far and a bar with no tag as at the riff's tempo, and then
+the seed's; a riff with no tempo goes straight to the seed. With `--fills`, every fourth bar is a fill that plays at
+most 13.1 strokes a second, a tom allowed: the one that leaves the fewest misses in its bar and the next, then the
+one nearest the groove bar it replaces, then the seed's. The groove bars are those picked without `--fills`. No bar
+is edited to fit: the listing gives the misses, the changes of pattern and how many of the pool's patterns are a beat
+at the riff's tempo, or at their own. The counts are of the patterns as the library holds them: the timing each note
+is then given can write a stroke near midway between two sixteenths on either one.
+
+The beat runs on through the riff's rests, and a pattern with a tom in any bar, a floor-tom beat among them, is never
+picked for a groove bar. A pool with no beat at the tempo it is read at is refused, and so is `--fills` where no fill
+plays at most 13.1 strokes a second.
 
 A file's riff runs from bar 1 to the bar its last note starts in, or to the next bar where that start rounds onto the
 bar line, and is refused where the meter changes inside it. Every note is the riff's unless `--follow-track` names the tracks to read, or `--follow-map` the bass map whose
@@ -742,10 +800,9 @@ the same seed, options and index give the same file. Patterns need a drum map (`
 | `--tempo RANGE` | as `groovebin search` takes it |
 | `--intensity RANGE` | as `groovebin search` takes it |
 | `--rhythm LANES` | pick the bars that play this typed kick and snare, staying on one pattern while it fits |
-| `--follow FILE\|LANE` | pick the bars that sit with this riff, a `.mid` file or a typed lane |
+| `--follow FILE\|LANE` | pick beats whose kick and snare land on this riff's notes: a `.mid` file or a typed lane |
 | `--follow-track N` | read only this track of the `--follow` file, from 1 (repeatable) |
 | `--follow-map MAP` | the bass map the `--follow` file's notes follow; its keyswitches are not riff notes |
-| `--strike` | with `--follow`, among phrases that sit with the riff equally, the one with the fewest misses |
 | `--fills` | every fourth bar from a fill pattern |
 | `--crash` | a crash on the downbeat after each fill |
 | `--level` | level each bar's velocities to the phrase's kick and snare median |

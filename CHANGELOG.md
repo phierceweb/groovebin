@@ -3,6 +3,37 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [0.15.0] — 2026-12-20
+
+### Changed
+- `generate --follow` writes beats only (the usage page says what one is, and the tempo it is read at), each pattern
+  played from its first bar in its own order, and of those the phrase with the fewest misses of the riff's notes, a
+  change of pattern counting as 3. The riff's rests and entries no longer count. With `--follow`, a `--fills` fill
+  plays at most 13.1 strokes a second.
+- `generate --follow`'s listing gives the misses, the changes of pattern and how many of the pool's patterns are a
+  beat, in place of the kicks and snares in a rest, the entries met and a line for each bar with a conflict.
+- `generate --follow` refuses a pool with no beat at the riff's tempo, and `--fills` where no fill plays at most 13.1
+  strokes a second.
+- `library.riff.CHANGE` is 3; `pick_riff` and `fit` take `bpm`; `misses` takes a `RiffBar` in place of an `Asks`;
+  `Fit.bars` is a count, and `Fit` gains `beats`, `patterns` and `bpm`.
+- Requires pw-foundation `~=1.1`.
+
+### Removed
+- `generate --strike`; `--s` stands for `--seed` again.
+- `library.riff.REST_STEPS`, `library.riff.Asks`, `library.riff.asks`, `library.riff.Conflicts`,
+  `library.riff.conflicts` with `Conflicts.total`; `Fit.rests`, `Fit.entries`, `Fit.kicks`, `Fit.snares` and `Fit.met`; `pick_riff`'s
+  `strike`.
+
+### Added
+- `groovebin diff A.mid B.mid`: every note and other event where two MIDI files differ, with `--map`, `--track` and
+  `--json`; it exits 0 when it finds no difference, 1 when it finds one, and 2 when it could not compare them.
+- `compare.compare`, with `Difference`, `TrackDifference` and `Changed`: where two songs differ, as a value.
+- `song.usable_tempo` and `song.usable_meter`: whether `tempo_map` and `meter_map` use an event.
+- `library.beat`: what a beat is at a tempo (`is_beat`, `beats`, `fits_tempo`, `heard`, `bar_seconds`, `timekeeping`,
+  `toms`, `MAX_STROKES_A_SECOND`, `MAX_TIMEKEEPING_A_SECOND`, `MIN_TIMEKEEPING`).
+- `library.riff.laid`: a riff repeated or cut to a phrase's bars.
+- `library.drum_picker.least_cost`'s `first_only`: each pattern entered at its first bar only.
+
 ## [0.14.0] — 2026-12-17
 
 ### Added

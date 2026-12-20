@@ -20,6 +20,7 @@ from ._commands_library import cmd_anchors, cmd_generate, cmd_index, cmd_search,
 from ._commands_bass import cmd_analyze, cmd_bass, cmd_roots
 from ._commands_timing import cmd_key, cmd_tempo
 from ._commands_transform import cmd_transform
+from ._commands_diff import cmd_diff
 from ._files import is_file, named, read_song, refuse_overwrite, track_indices
 from ._parsers import build_parser, default_db
 from ._given import given
@@ -136,9 +137,10 @@ def cmd_feel(args: argparse.Namespace) -> int:
     return 0
 
 
-COMMANDS = {"remap": cmd_remap, "notes": cmd_notes, "index": cmd_index, "search": cmd_search, "show": cmd_show,
-            "generate": cmd_generate, "transform": cmd_transform, "feel": cmd_feel, "roots": cmd_roots,
+COMMANDS = {"remap": cmd_remap, "notes": cmd_notes, "diff": cmd_diff, "index": cmd_index, "search": cmd_search,
+            "show": cmd_show, "generate": cmd_generate, "transform": cmd_transform, "feel": cmd_feel, "roots": cmd_roots,
             "analyze": cmd_analyze, "bass": cmd_bass, "tempo": cmd_tempo, "key": cmd_key, "anchors": cmd_anchors}
+_TROUBLE = {"diff": 2}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -159,15 +161,15 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.flush()
     except BrokenPipeError:
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
-        return 0
+        return _TROUBLE.get(args.command, 0)
     except PartWording as e:
         log.debug("error", error=str(e), exc_info=True)
         print(f"groovebin: {_views.one_line(_views.spoken(str(e)))}", file=sys.stderr)
-        return 1
+        return _TROUBLE.get(args.command, 1)
     except (FlowException, OSError, ValueError, KeyError, ArithmeticError, sqlite3.Error) as e:
         log.debug("error", error=str(e), exc_info=True)
         print(f"groovebin: {_views.one_line(str(e))}", file=sys.stderr)
-        return 1
+        return _TROUBLE.get(args.command, 1)
     log.debug("done", rc=rc)
     return rc
 

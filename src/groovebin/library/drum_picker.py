@@ -4,6 +4,7 @@ in its own order for as long as it fits."""
 
 from __future__ import annotations
 
+import math
 import random
 from collections.abc import Mapping, Sequence
 
@@ -17,12 +18,13 @@ KICK, SNARE = groove.VOICES.index("kick"), groove.VOICES.index("snare")
 
 
 def least_cost(pool: Pool, costs: Sequence[Sequence[int]], rng: random.Random, *, change: int,
-               after: Sequence[Mapping[int, Sequence[int]]] | None = None) -> list[Bar]:
+               after: Sequence[Mapping[int, Sequence[int]]] | None = None, first_only: bool = False) -> list[Bar]:
     """One pool bar per entry of ``costs``, which gives each of ``pool.bars`` its cost there: the sequence with the
     least total, where a bar that is not the one after the bar before it in its own pattern costs ``change``; among
     sequences of equal cost, the one entering fewer patterns past their first bar, then the one ``rng`` favours.
     With ``after``, a bar that follows one whose ``carried`` is not 0 costs ``after[entry][carried]`` in place of
-    ``costs[entry]``."""
+    ``costs[entry]``. With ``first_only`` a pattern is entered at its first bar only, at the start and after a
+    change."""
     states, bars = pool.bars, len(costs)
     count = len(states)
     at = {id(b): i for i, b in enumerate(states)}
@@ -31,7 +33,8 @@ def least_cost(pool: Pool, costs: Sequence[Sequence[int]], rng: random.Random, *
     rng.shuffle(rank)
     late, unit = count * (bars + 1), count * (bars + 1) * (bars + 1)
     entry = [rank[i] + (late if b.index else 0) for i, b in enumerate(states)]
-    cost = [costs[0][i] * unit + entry[i] for i in range(count)]
+    barred = [first_only and b.index != 0 for b in states]
+    cost: list[float] = [math.inf if barred[i] else costs[0][i] * unit + entry[i] for i in range(count)]
     onto = [b.carried if after else 0 for b in states]
     kinds = sorted(set(onto))
     kind_before, others = [kinds.index(onto[i]) for i in before], range(1, len(kinds))
@@ -40,14 +43,15 @@ def least_cost(pool: Pool, costs: Sequence[Sequence[int]], rng: random.Random, *
         there = [after[k][kind] if after and kind else costs[k] for kind in kinds]
         best = [min((i for i in range(count) if onto[i] == kind), key=cost.__getitem__) for kind in kinds]
         jumps = [cost[i] + change * unit for i in best]
-        new, jumped = [0] * count, bytearray(count)
+        new: list[float] = [0] * count
+        jumped = bytearray(count)
         for i in range(count):
             stay = cost[before[i]] + there[kind_before[i]][i] * unit
             jump, kind = jumps[0] + there[0][i] * unit, 0
             for j in others:
                 if (other := jumps[j] + there[j][i] * unit) < jump:
                     jump, kind = other, j
-            if stay <= jump + entry[i]:
+            if barred[i] or stay <= jump + entry[i]:
                 new[i] = stay
             else:
                 new[i], jumped[i] = jump + entry[i], kind + 1

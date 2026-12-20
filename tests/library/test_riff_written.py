@@ -6,7 +6,8 @@ from functools import partial
 
 import pytest
 from smf_bytes import csv_row, pattern_file, write_csv
-from test_riff_properties import A_STROKE, said, truth, typed
+from riff_claims import A_STROKE, said
+from test_riff_properties import typed
 
 from groovebin.library.generate import load_pool, phrase
 from groovebin.library.groove import rhythm
@@ -20,11 +21,12 @@ EARLY = (1, 10, 40, 110)     # ticks ahead of a bar line: each rounds onto it, a
 
 
 def some_bar(rng, onto):
-    """Kicks, and snares or sidesticks, up to 110 ticks off a sixteenth, a hi-hat, and with ``onto`` either or both
-    ahead of the next line."""
-    notes = [(0, HAT, 70)]
-    for pitch in (KICK, rng.choice((SNARE, SNARE, SIDESTICK))):
-        for step in range(16):
+    """A kick on 1 and a snare or sidestick on 2 or 4, more of each up to 110 ticks off a sixteenth, two hi-hats, and
+    with ``onto`` either or both ahead of the next line."""
+    backbeat = rng.choice((SNARE, SNARE, SIDESTICK))
+    notes = [(0, HAT, 70), (1920, HAT, 70), (0, KICK, 90), (rng.choice((960, 2880)), backbeat, 90)]
+    for pitch in (KICK, backbeat):
+        for step in range(1, 16):
             if rng.random() < 0.2:
                 notes.append((max(step * STEP + rng.choice((0, 0, -110, -20, 20, 110)), 0), pitch, 90))
         if rng.random() < onto:
@@ -53,30 +55,26 @@ def test_the_pool_plays_onto_the_next_line_from_grooves_and_from_fills_and_holds
     assert sum(bool(b.sidestick) for b in drums.bars) >= 3 and any(f.sidestick for f in drums.fills)
 
 
-def test_the_counts_are_those_of_the_kicks_and_snares_written_where_none_is_within_the_phrases_timing_of_halfway_between_two_sixteenths(drums):
+def test_the_misses_listed_are_those_of_the_kicks_and_snares_written_where_none_is_within_the_phrases_timing_of_halfway_between_two_sixteenths(drums):
     assert said(A_STROKE)
-    seen = {"a kick in a rest": 0, "a snare in a rest": 0, "an entry not met": 0, "onto a line, in a rest": 0,
-            "onto a line, on an entry": 0, "a fill": 0}
+    seen = {"a miss": 0, "onto a line, on a riff note": 0, "onto a line, off the riff's notes": 0, "a fill": 0}
     for case in range(400):
         rng = random.Random(case)
         bars, options = rng.randint(1, 9), {"fills": case % 2 == 0, "crash": case % 4 == 0, "level": case % 8 == 0}
         lane = typed(rng, rng.randint(1, bars), 16)
         if "x" not in lane:
             continue
-        riff = parse_lane(lane, (4, 4))
-        ph = phrase(drums, bars=bars, seed=case, pick=partial(pick_riff, riff=riff, strike=case % 3 == 0), **options)
-        counted, wanted = fit(drums, ph.picks, riff), truth(lane, bars, 16)
+        riff, bpm = parse_lane(lane, (4, 4)), (None, 120.0, 90.0)[case % 3]
+        ph = phrase(drums, bars=bars, seed=case, pick=partial(pick_riff, riff=riff, bpm=bpm), **options)
         written = rhythm(ph.notes, MeterMap(960, ((0, 4, 4),)), bars, ph.map)
-        for k, (got, heard, (rests, entries, _)) in enumerate(zip(counted.bars, written, wanted, strict=True)):
-            kick, snare = ({s for s in range(16) if lane_ >> s & 1} for lane_ in (heard.kick, heard.snare))
-            assert tuple(got) == (len(kick & rests), len(snare & rests), len(entries - kick - snare)), (case, k)
-            onto = ph.picks[k - 1].bar.carried if k else 0
-            seen["onto a line, in a rest"] += bool(onto and 0 in rests)
-            seen["onto a line, on an entry"] += bool(onto and 0 in entries)
-        assert counted.misses == sum(len(({s for s in range(16) if (h.kick | h.snare) >> s & 1}) ^ w[2]) if w[2] else 0
-                                     for h, w in zip(written, wanted, strict=True)), case
-        seen["a kick in a rest"] += counted.kicks > 0
-        seen["a snare in a rest"] += counted.snares > 0
-        seen["an entry not met"] += counted.met < counted.entries
+        one = lane.split("|")
+        wanted = [{s for s in range(16) if one[k % len(one)][s] == "x"} for k in range(bars)]
+        heard = [{s for s in range(16) if (h.kick | h.snare) >> s & 1} for h in written]
+        assert fit(drums, ph.picks, riff, bpm).misses == sum(len(h ^ w) if w else 0 for h, w in zip(heard, wanted, strict=True)), case
+        for k in range(1, bars):
+            onto = ph.picks[k - 1].bar.carried
+            seen["onto a line, on a riff note"] += bool(onto and 0 in wanted[k])
+            seen["onto a line, off the riff's notes"] += bool(onto and wanted[k] and 0 not in wanted[k])
+        seen["a miss"] += any(h ^ w for h, w in zip(heard, wanted, strict=True) if w)
         seen["a fill"] += any(p.fill for p in ph.picks)
     assert min(seen.values()) >= 20, seen
