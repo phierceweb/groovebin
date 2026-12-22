@@ -13,7 +13,7 @@ from ._given import given
 from .library.generate import parse_meter
 from .library.index import PPQ
 from .library.pattern import meter_text
-from .library.riff import RiffBar, parse_lane, riff_bars
+from .library.riff import LANE_RULE, RiffBar, is_lane, parse_lane, riff_bars
 from .maps import note_map
 from .song import Song, merged, meter_map, rescale, skipped_meters, tempo_map, with_tempo
 from .timing import TempoMap
@@ -29,9 +29,11 @@ class Riff:
 
 
 def riff_file(args: argparse.Namespace) -> str | None:
-    """The file `--follow` names, or None for a typed lane or no riff; the flags that need one or the other are
-    refused without it."""
+    """The file `--follow` names, or None for a typed lane or no riff; text that is neither is refused, and so are
+    `--follow-track` and `--follow-map` without a file."""
     path = args.follow if args.follow is not None and is_file(args.follow) else None
+    if path is None and args.follow is not None and not is_lane(args.follow):
+        raise FileNotFoundError(f"no file at {given(args.follow)}, and {LANE_RULE}")
     for flag, value in (("--follow-track", args.follow_track), ("--follow-map", args.follow_map)):
         if not value:
             continue

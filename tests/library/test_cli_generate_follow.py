@@ -8,6 +8,8 @@ from follow_cli_fixture import (BAR, KEYSWITCH, LANE, NOTES, PLAIN, library, met
 from groovebin.cli import main
 from groovebin.song import meter_map, tempo_map
 
+LANE_RULE = "a riff lane holds only x, - and . steps, with | between bars"
+
 
 @pytest.fixture(scope="module")
 def db(tmp_path_factory):
@@ -152,18 +154,32 @@ def test_meter_and_bars_are_still_required_without_a_riff(db, tmp_path, capsys, 
     (LANE, ("--meter", "4/4", "--rhythm", "kick=x"), "pick by one rhythm: --follow or --rhythm"),
     (LANE, ("--meter", "3/4"), "bar 1 of the riff has 16 step(s): a bar of 3/4 has 12"),
     (LANE, ("--meter", "4/4", "--bars", "0"), "a phrase of 0 bar(s): 1 to 4096"),
-    ("x---o...x-------", ("--meter", "4/4"), "x---o...x-------: a riff lane holds only x, - and . steps, with | between bars"),
+    ("x---o...x-------", ("--meter", "4/4"), f"no file at x---o...x-------, and {LANE_RULE}"),
+    ("riff", ("--meter", "4/4"), f"no file at riff, and {LANE_RULE}"),
+    ("riff", (), f"no file at riff, and {LANE_RULE}"),
+    ("riff", ("--meter", "4/4", "--follow-track", "1"), f"no file at riff, and {LANE_RULE}"),
+    ("riff", ("--meter", "4/4", "--rhythm", "kick=x"), f"no file at riff, and {LANE_RULE}"),
+    ("ri\tff", ("--meter", "4/4"), f"no file at 'ri\\tff', and {LANE_RULE}"),
     ("................", ("--meter", "4/4"), "the riff has no note"),
     ("", ("--meter", "4/4"), "bar 1 of the riff has 0 step(s): a bar of 4/4 has 16"),
     ("", ("--meter", "4/4", "--rhythm", "kick=x"), "pick by one rhythm: --follow or --rhythm"),
+    ("", ("--meter", "4/4", "--follow-track", "1"), "--follow-track reads a --follow file, not a typed lane"),
     (LANE, ("--meter", "4/4", "--rhythm", ""), "pick by one rhythm: --follow or --rhythm"),
     (LANE, ("--meter", ""), "bad meter '': N/D with D a power of two and a bar of at least a sixteenth note"),
     ("gone.mid", ("--meter", "4/4"), "no file at gone.mid"),
+    ("gone.MIDI", ("--meter", "4/4"), "no file at gone.MIDI"),
     ("riffs/gone", ("--meter", "4/4"), "no file at riffs/gone"),
 ])
 def test_a_lane_or_a_missing_file_is_refused(follow, tmp_path, lane, options, message):
     rc, lines, err, _ = follow(lane, *options)
     assert (rc, lines, err) == (1, [], f"groovebin: {message}\n") and not (tmp_path / "out.mid").exists()
+
+
+@pytest.mark.parametrize(("lane", "message"), [("riff", f"no file at riff, and {LANE_RULE}"), ("gone.mid", "no file at gone.mid")])
+def test_a_name_that_is_no_file_is_refused_before_an_output_that_is_there(follow, tmp_path, lane, message):
+    (tmp_path / "out.mid").write_bytes(b"kept")
+    rc, lines, err, _ = follow(lane, "--meter", "4/4")
+    assert (rc, lines, err) == (1, [], f"groovebin: {message}\n") and (tmp_path / "out.mid").read_bytes() == b"kept"
 
 
 @pytest.mark.parametrize(("tracks", "options", "message"), [

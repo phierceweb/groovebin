@@ -9,6 +9,11 @@ from groovebin.maps import drum_map
 A_BEAT = ("A groove bar plays at most 13.1 strokes a second, at most 5.4 of them timekeeping (the hi-hat but not its "
           "pedal, the ride and the cymbals), and has a kick, a snare or sidestick on a beat after the first, two "
           "timekeeping strokes or more and no tom.")
+TWO_FOUR = ("In 2/4 the snare or sidestick may fall on any eighth after the first, and the hi-hat's pedal is a "
+            "timekeeping stroke too.")
+TWO_FOUR_DOC = "In 2/4 the snare or sidestick may be on any eighth after the first, and the hi-hat's pedal is a timekeeping note too."
+TWO_FOUR_CHANGE = ("`generate --follow` picks beats in 2/4: there a snare or sidestick on any eighth after the first is a "
+                   "backbeat, and the hi-hat's pedal is a timekeeping stroke.")
 WHOLE = "A pattern is picked only if every bar of it is a beat."
 IN_ORDER = "A phrase enters a pattern at its first bar and plays its bars in order, the last followed by the first."
 A_MISS = ("A miss is a sixteenth with a kick or a snare where no riff note starts, or a riff note that starts with "
@@ -39,8 +44,16 @@ def first_word(pitch):
     return term(pitch).split()[:1]
 
 
-def keeps_time(pitch):
-    return first_word(pitch) in (["hihat"], ["ride"], ["cymbal"]) and not term(pitch).startswith("hihat pedal")
+def keeps_time(pitch, sig):
+    """`A_BEAT`'s timekeeping: the hi-hat but not its pedal, the ride and the cymbals; `TWO_FOUR`'s pedal in 2/4."""
+    pedal = term(pitch).startswith("hihat pedal")
+    return first_word(pitch) in (["hihat"], ["ride"], ["cymbal"]) and (not pedal or sig == (2, 4))
+
+
+def backbeat(step, sig):
+    """`A_BEAT`'s "a beat after the first", or `TWO_FOUR`'s "any eighth after the first" in 2/4: two sixteenths."""
+    beat = 2 if sig == (2, 4) else A_BEAT_STEPS[sig]
+    return step > 0 and step % beat == 0
 
 
 def seconds(sig, tempo):
@@ -67,12 +80,12 @@ def struck(notes, sig, before=()):
 
 
 def a_beat(notes, sig, tempo, before=()):
-    """`A_BEAT` of a bar's ``notes`` at ``tempo`` (none: the rates hold), with ``before`` the notes of the bar before."""
+    """`A_BEAT`, and `TWO_FOUR` in 2/4, of a bar's ``notes`` at ``tempo`` (none: the rates hold), with ``before`` the
+    notes of the bar before."""
     kick, snare = struck(notes, sig, before)
-    keeping = sum(keeps_time(n.pitch) for n in notes)
-    beat = A_BEAT_STEPS[sig]
+    keeping = sum(keeps_time(n.pitch, sig) for n in notes)
     return (at_most(len(notes), MOST, sig, tempo) and at_most(keeping, MOST_KEEPING, sig, tempo)
-            and bool(kick) and any(s % beat == 0 and s > 0 for s in snare) and keeping >= LEAST_KEEPING
+            and bool(kick) and any(backbeat(s, sig) for s in snare) and keeping >= LEAST_KEEPING
             and not any(first_word(n.pitch) == ["tom"] for n in notes))
 
 

@@ -729,13 +729,26 @@ every bar, and the typed bars repeating to `--bars`. A bar is off by one step fo
 or its snare, differs from the lane typed; only the lanes given count, and a hands lane is refused. The phrase is
 the sequence of bars with the fewest steps off, where a change of pattern — any bar that is not the bar after
 the last pick in its own pattern — counts as one step, so one pattern plays in its own order for as long as it
-fits; among equal sequences a pattern starts on its first bar, and the seed decides the rest. The bars bring
-their own hands, velocities and timing. With `--fills`, every fourth bar is still the fill nearest the groove
-bar it replaces. The listing adds how many bars are exact, the steps off and the changes of pattern.
+fits; among equal sequences a pattern starts on its first bar, and the seed decides the rest.
+
+Then every groove bar plays each lane typed exactly, but for a stroke a fill plays onto its downbeat: the strokes of
+that drum on the lane's sixteenths stay as they are, a sixteenth of the lane no stroke of the drum is on gets one, and
+the drum's other strokes in the bar are left out. With a snare lane the groove bars' sidesticks are left out too, so
+the typed snare is always a snare. A stroke counts on the sixteenth nearest its start, so one played just ahead of a
+bar line counts on the downbeat after it, and one just ahead of the phrase's end on the downbeat of the typed rhythm's
+next bar, where nothing is added. A stroke added takes its drum's commonest note among the bar's strokes of that drum,
+left out or not, at their median velocity, counting only those at velocity 64 or more where there are any; a bar with
+no stroke of that drum takes the phrase's, and a phrase with none the map's `kick` or `snare` at velocity 100. A lane not typed plays as
+the bar does, and so do the hands, the toms and every other drum. With `--fills`, every fourth bar is still the fill
+nearest the groove bar it replaces. A fill plays as it is, and so does a stroke played onto its downbeat; a stroke a
+fill plays onto the next downbeat stays too, typed or not. The listing adds the strokes added and left out, and the
+changes of pattern.
 
 `--follow` picks beats to go with a riff: a bass or guitar part's rhythm, from a `.mid` file or typed as one lane.
 In a lane each character is a sixteenth: `x` a note starting, `-` a note still sounding, `.` silence, with `|`
-between bars, each bar the meter's length. In a file a note starts on the sixteenth nearest its start.
+between bars, each bar the meter's length. In a file a note starts on the sixteenth nearest its start. Text that
+names no file is a lane, and is refused as naming no file where it ends in `.mid` or `.midi`, holds a `/`, or holds a
+character a lane does not.
 
 A groove bar plays at most 13.1 strokes a second, at most 5.4 of them timekeeping (the hi-hat but not its pedal, the
 ride and the cymbals), and has a kick, a snare or sidestick on a beat after the first, two timekeeping strokes or
@@ -743,6 +756,8 @@ more and no tom. A pattern is picked only if every bar of it is a beat. A phrase
 and plays its bars in order, the last followed by the first.
 
 - A beat of the bar is the meter's own: a quarter note in 4/4 and 3/4, a dotted quarter in 6/8 and 12/8.
+- In 2/4 the snare or sidestick may fall on any eighth after the first, and the hi-hat's pedal is a timekeeping
+  stroke too.
 - Every note of a bar is one of its strokes, the hi-hat's pedal, ghost notes and percussion included, and one played
   just ahead of the next bar line is a stroke of the bar that holds it.
 - The strokes a second are read at the riff file's fastest tempo up to the phrase's end, so a slower passage gets
@@ -787,6 +802,8 @@ Bars from different patterns can join awkwardly, and two options, both off unles
 - `--level` scales each bar's velocities so its kick and snare median matches the first such median in
   the phrase, before the velocity is humanised. The picks and the timing stay as the seed gives them.
 
+With `--rhythm`, `--crash` and `--level` work on the bars before the typed kick and snare are played.
+
 The listing names the pool, the seed, every bar's source pattern, and what `--crash` and `--level` did;
 the same seed, options and index give the same file. Patterns need a drum map (`groovebin index --map`).
 
@@ -799,13 +816,13 @@ the same seed, options and index give the same file. Patterns need a drum map (`
 | `--role ROLE` | intro, verse, pre-chorus, chorus, bridge or outro |
 | `--tempo RANGE` | as `groovebin search` takes it |
 | `--intensity RANGE` | as `groovebin search` takes it |
-| `--rhythm LANES` | pick the bars that play this typed kick and snare, staying on one pattern while it fits |
+| `--rhythm LANES` | play this typed kick and snare exactly, over the real bars nearest it, staying on one pattern while it fits |
 | `--follow FILE\|LANE` | pick beats whose kick and snare land on this riff's notes: a `.mid` file or a typed lane |
 | `--follow-track N` | read only this track of the `--follow` file, from 1 (repeatable) |
 | `--follow-map MAP` | the bass map the `--follow` file's notes follow; its keyswitches are not riff notes |
 | `--fills` | every fourth bar from a fill pattern |
 | `--crash` | a crash on the downbeat after each fill |
-| `--level` | level each bar's velocities to the phrase's kick and snare median |
+| `--level` | level each bar's velocities to one kick and snare median |
 | `--seed N` | 0 or more; without it a new seed is chosen and printed |
 | `--map MAP` | write the notes in this drum map; required when the pool mixes maps |
 | `--unmapped keep\|drop` | with `--map`, a note with no counterpart keeps its pitch (default) or is dropped |

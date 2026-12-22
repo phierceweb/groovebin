@@ -8,6 +8,7 @@ from smf_bytes import csv_row, pattern_file, write_csv
 
 from groovebin.cli import main
 from groovebin.library.index import build
+from groovebin.maps import drum_map
 from groovebin.midi import read
 from groovebin.song import tempo_map
 
@@ -67,6 +68,30 @@ def test_a_pool_with_no_beat_at_the_riffs_tempo_is_refused_and_nothing_is_writte
                    "strokes a second, at most 5.4 of them timekeeping\n")
 
 
+def test_a_2_4_riff_gets_a_two_beat_whose_snare_and_hat_pedal_are_on_the_ands(tmp_path, capsys):
+    """Kick on both beats, the snare and the hi-hat pedal on the "and"s and no other hand: a beat in 2/4 by its eighths
+    and its pedal both; too busy at 1,000 bpm, where the refusal says 2/4's rule."""
+    pedal = drum_map("addictive-drums-2").find("hihat pedal")
+    two = [(0, KICK), (480, KICK), (240, SNARE), (720, SNARE), (240, pedal), (720, pedal)]
+    rows = [csv_row("g/two.mid", "Grooves", "Verse 01", "Country", "2/4", "120", True, "0.5", "0.7",
+                    pattern_file(480, [(tick, pitch, 90, 60) for tick, pitch in two], meter=(2, 4)))]
+    db = tmp_path / "lib.sqlite"
+    build(db, csv_path=write_csv(tmp_path / "lib" / "MidiDb.csv", rows), map_name="addictive-drums-2")
+    run = runner(db, tmp_path, capsys)
+    lane = [(0, 2), (2, 2), (4, 2), (6, 2)]
+    rc, lines, err, song = run(riff(tmp_path / "riff.mid", track(lane, meta=[meter(2, 4), tempo(120, 0)])))
+    assert (rc, err) == (0, "") and lines[-3:-1] == ["follows riff.mid: 1 bar(s), 0 miss(es), 0 change(s) of pattern",
+                                                     "  1 of 1 pattern(s) are a beat at 120 bpm"]
+    sixteenth = song.ppq // 4
+    assert sorted((round(n.tick / sixteenth), n.pitch) for n in song.tracks[1].notes) == sorted(
+        (tick // 120, pitch) for tick, pitch in two)
+    rc, lines, err, _ = run(riff(tmp_path / "fast.mid", track(lane, meta=[meter(2, 4), tempo(1000, 0)])), "--force")
+    assert (rc, lines) == (1, [])
+    assert err == ("groovebin: none of the 1 pattern(s) is a beat at 1000 bpm: every bar of a beat has a kick, a snare or "
+                   "sidestick on an eighth after the first, 2 timekeeping strokes or more and no tom, and plays at most 13.1 "
+                   "strokes a second, at most 5.4 of them timekeeping; in 2/4 the hi-hat's pedal is a timekeeping stroke\n")
+
+
 def test_fills_with_no_fill_under_the_limit_are_refused_and_nothing_is_written(follow, tmp_path):
     made = riff(tmp_path / "riff.mid", track(NOTES, meta=[meter(4, 4), tempo(300, 0)]))
     rc, lines, err, _ = follow(made, "--bars", 4, "--fills")
@@ -75,14 +100,14 @@ def test_fills_with_no_fill_under_the_limit_are_refused_and_nothing_is_written(f
     assert follow(made, "--bars", 4)[0] == 0
 
 
-def test_strike_is_no_longer_an_option(db, tmp_path, capsys):
+def test_strike_is_not_an_option(db, tmp_path, capsys):
     with pytest.raises(SystemExit) as e:
         main(["generate", "--follow", LANE, "--meter", "4/4", "--strike", "--db", str(db), "-o", str(tmp_path / "x.mid")])
     assert e.value.code == 2 and "unrecognized arguments: --strike" in capsys.readouterr().err
     assert not (tmp_path / "x.mid").exists()
 
 
-def test_s_stands_for_seed_again(db, tmp_path, capsys):
+def test_s_stands_for_seed(db, tmp_path, capsys):
     for flag, out in (("--s", "s.mid"), ("--seed", "seed.mid")):
         assert main(["generate", "--follow", LANE, "--meter", "4/4", flag, "5", "--db", str(db), "-o", str(tmp_path / out)]) == 0
         assert capsys.readouterr().out.splitlines()[1].startswith("seed 5: ")

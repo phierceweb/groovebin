@@ -7,7 +7,7 @@ from doc_sentences import CHANGELOG_0_12_0, holds, section
 from library_fixture import INTRO, KICK, VERSE_1
 from smf_bytes import pattern_file
 
-from groovebin._parsers import default_db
+from groovebin._arguments import default_db
 from groovebin.cli import main
 
 

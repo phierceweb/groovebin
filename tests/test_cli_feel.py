@@ -80,6 +80,16 @@ def test_a_grid_can_be_named(files, capsys):
                                      "8 left as they were, with no reference feel at their place")
 
 
+def test_a_grid_of_eighths_can_be_named_too(files, capsys):
+    try:
+        rc = main([str(a) for a in ("feel", files / "in.mid", "--from", files / "ref.mid", "--map", "gm", "--grid", 8,
+                                    "-o", files / "e.mid")])
+    except SystemExit as refused:      # argparse's refusal of a grid it does not take
+        rc = refused.code
+    assert (rc, capsys.readouterr().out.splitlines()[:1]) == (
+        0, [f"feel of {files / 'ref.mid'} on an eighth-note grid: 12 of 24 note(s) moved"])
+
+
 def test_the_feel_of_a_library_pattern(files, capsys):
     lib = files / "lib"
     lib.mkdir()

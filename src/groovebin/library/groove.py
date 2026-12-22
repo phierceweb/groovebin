@@ -41,6 +41,13 @@ class Bar(NamedTuple):
 
 
 @cache
+def families(map_name: str) -> tuple[frozenset[int], frozenset[int]]:
+    """The notes ``map_name`` calls kick, and those it calls snare."""
+    m = drum_map(map_name)
+    return frozenset(m.family("kick")), frozenset(m.family("snare"))
+
+
+@cache
 def voices(map_name: str) -> Mapping[int, int]:
     """Each note ``map_name`` gives a voice, as its index in `VOICES`."""
     m = drum_map(map_name)

@@ -10,7 +10,8 @@ from doc_sentences import CHANGELOG_0_11_0, holds, section
 from smf_bytes import csv_row, pattern_file, write_csv
 
 from groovebin.events import Note
-from groovebin.library.generate import crashed, levelled, load_pool, phrase, phrase_song
+from groovebin.library.generate import load_pool, phrase, phrase_song
+from groovebin.library.generate_joins import crashed, levelled
 from groovebin.library.index import build
 from groovebin.library.pattern import SIXTEENTH, bar_ticks
 from groovebin.maps import drum_map

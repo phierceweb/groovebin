@@ -1,5 +1,6 @@
 """What a beat is at a tempo: a groove bar a drummer keeps time with, not too busy for the tempo it is played at, with
-a kick, a snare on a beat after the first and no tom. Every drum note is asked of the bar's own map."""
+a kick, a snare on a beat after the first (in 2/4, an eighth) and no tom. Every drum note is asked of the bar's own
+map."""
 
 from __future__ import annotations
 
@@ -14,13 +15,14 @@ from .pattern import SIXTEENTH, bar_ticks
 MAX_STROKES_A_SECOND = 13.1
 MAX_TIMEKEEPING_A_SECOND = 5.4
 MIN_TIMEKEEPING = 2
+TWO_FOUR = (2, 4)
 
 
 @cache
-def timekeeping(map_name: str) -> frozenset[int]:
-    """The notes ``map_name`` calls a hi-hat, but not its pedal, a ride or a cymbal."""
+def timekeeping(map_name: str, *, pedal: bool = False) -> frozenset[int]:
+    """The notes ``map_name`` calls a hi-hat, its pedal only with ``pedal``, a ride or a cymbal."""
     m = drum_map(map_name)
-    hats = (n for n in m.family("hihat") if not (m.term(n) or "").startswith("hihat pedal"))
+    hats = (n for n in m.family("hihat") if pedal or not (m.term(n) or "").startswith("hihat pedal"))
     return frozenset((*hats, *m.family("ride"), *m.family("cymbal")))
 
 
@@ -54,12 +56,13 @@ def fits_tempo(bar: Bar, sig: tuple[int, int], bpm: float | None) -> bool:
 def is_beat(bar: Bar, sig: tuple[int, int], bpm: float | None, onto: int = 0) -> bool:
     """Whether ``bar`` is a beat at ``bpm``, else at its own tempo: it `fits_tempo`, plays at most
     `MAX_TIMEKEEPING_A_SECOND` and at least `MIN_TIMEKEEPING` hi-hat, ride and cymbal notes, and has a kick, a snare
-    or sidestick on a beat after the first, and no tom. A note is a stroke wherever it falls in the bar."""
-    steps = bar_ticks(sig) // SIXTEENTH
+    or sidestick on a beat after the first, and no tom. In 2/4 the snare or sidestick may be on any eighth after the
+    first, and the hi-hat's pedal is a timekeeping note too. A note is a stroke wherever it falls in the bar."""
+    steps, two_four = bar_ticks(sig) // SIXTEENTH, sig == TWO_FOUR
     kick, snare = heard(bar, steps, onto)
-    every = round(beat_ticks(sig, PPQ) / SIXTEENTH)
+    every = 2 if two_four else round(beat_ticks(sig, PPQ) / SIXTEENTH)
     backbeat = sum(1 << s for s in range(every, steps, every))
-    keeping = sum(n.pitch in timekeeping(bar.map) for n in bar.notes)
+    keeping = sum(n.pitch in timekeeping(bar.map, pedal=two_four) for n in bar.notes)
     return (fits_tempo(bar, sig, bpm) and _within(keeping, MAX_TIMEKEEPING_A_SECOND, sig, bpm, bar)
             and keeping >= MIN_TIMEKEEPING and bool(kick) and bool(snare & backbeat)
             and not any(n.pitch in toms(bar.map) for n in bar.notes))

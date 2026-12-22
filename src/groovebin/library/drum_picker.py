@@ -12,6 +12,7 @@ from . import groove
 from .generate import FILL_EVERY, Bar, Pick, Pool, nearest
 from .index import MAX_BARS
 from .pattern import SIXTEENTH, bar_ticks
+from .played import check
 
 CHANGE = 1
 KICK, SNARE = groove.VOICES.index("kick"), groove.VOICES.index("snare")
@@ -74,13 +75,8 @@ def pick_drums(pool: Pool, bars: int, rng: random.Random, *, fills: bool = False
     replaces, as `generate` picks it. A pick's distance is its steps off."""
     if not 1 <= bars <= MAX_BARS:
         raise ValueError(f"a phrase of {bars} bar(s): 1 to {MAX_BARS}")
-    if not rhythm or not set(voices) <= {KICK, SNARE} or not voices:
-        raise ValueError("a typed rhythm gives a kick lane, a snare lane or both")
+    check(rhythm, voices, pool.sig)
     steps = bar_ticks(pool.sig) // SIXTEENTH
-    for number, typed in enumerate(rhythm, 1):
-        if typed.steps != steps:
-            raise ValueError(f"bar {number} of the rhythm has {typed.steps} step(s): a bar of {pool.sig[0]}/{pool.sig[1]} "
-                             f"has {steps}")
     lane = (1 << steps) - 1
     care = (lane if KICK in voices else 0) | (lane << steps if SNARE in voices else 0)
     targets = [(typed.kick | typed.snare << steps) & care for typed in rhythm]

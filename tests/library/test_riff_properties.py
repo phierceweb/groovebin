@@ -6,13 +6,15 @@ from fractions import Fraction
 from functools import partial
 from itertools import product
 
-from riff_claims import (A_BEAT, A_BEAT_STEPS, A_FILE, A_MISS, CHANGE, IN_ORDER, THE_PHRASE, WHOLE, KIT, MOST, MOST_KEEPING, STEPS, a_beat, at_most, in_order, is_whole_beat,
-                         keeps_time, riff_onsets, said, score, struck)
+from doc_sentences import holds, section
+from riff_claims import (A_BEAT, A_FILE, A_MISS, CHANGE, IN_ORDER, THE_PHRASE, TWO_FOUR, TWO_FOUR_CHANGE, TWO_FOUR_DOC, WHOLE, KIT, MOST, MOST_KEEPING, STEPS, a_beat, at_most, backbeat,
+                         in_order, is_whole_beat, keeps_time, riff_onsets, said, score, struck)
 
 from groovebin.events import Note
 from groovebin.library.generate import TIMING, Bar, Pool, carried, families, onsets, phrase, phrase_song
 from groovebin.library.groove import sidesticks
 from groovebin.library.pattern import SIXTEENTH
+from groovebin.library.beat import is_beat
 from groovebin.library.riff import fit, parse_lane, pick_riff, riff_bars
 from groovebin.maps import drum_map
 from groovebin.midi import read, write
@@ -44,17 +46,17 @@ def most(limit, sig, tempo, otherwise):
 def some_bar(rng, sig, tempo, edge):
     """A bar of notes near a beat, or with ``edge`` at or one past one rail. Strokes onto the next line sit `EARLY`
     ahead of it, every other note at least 25 ticks from a bar line but those on the first step."""
-    steps, beat = STEPS[sig], A_BEAT_STEPS[sig]
+    steps = STEPS[sig]
     span, notes = steps * SIXTEENTH, []
     kicks = set() if edge in ("no kick", "a kick only onto the next line") else {0} | {s for s in range(steps) if rng.random() < 0.15}
-    backbeat = [s for s in range(beat, steps, beat)]
+    backbeats = [s for s in range(steps) if backbeat(s, sig)]
     if edge == "no backbeat":
-        snares = {s for s in range(steps) if s not in backbeat and rng.random() < 0.2}
+        snares = {s for s in range(steps) if s not in backbeats and rng.random() < 0.2}
     else:
-        snares = {rng.choice(backbeat)} | {s for s in range(steps) if rng.random() < 0.1}
+        snares = {rng.choice(backbeats)} | {s for s in range(steps) if rng.random() < 0.1}
     side = rng.random() < 0.25
     notes += [(s * SIXTEENTH, find("kick")) for s in kicks]
-    notes += [(s * SIXTEENTH, find("sidestick" if side and s in backbeat else "snare")) for s in snares]
+    notes += [(s * SIXTEENTH, find("sidestick" if side and s in backbeats else "snare")) for s in snares]
     if edge == "a kick only onto the next line" or rng.random() < 0.15:
         notes.append((span - EARLY, find("kick")))
     if rng.random() < 0.15:
@@ -62,9 +64,11 @@ def some_bar(rng, sig, tempo, edge):
     keep_most = most(MOST_KEEPING, sig, tempo, 8)
     keeping = {"timekeeping at the limit": keep_most, "timekeeping over": keep_most + 1, "two timekeeping": 2,
                "one timekeeping": 1}.get(edge, rng.randint(2, max(2, min(keep_most, 6))))
-    hands = [find(rng.choice(("hihat closed", "hihat closed", "hihat open", "ride", "cymbal"))) for _ in range(keeping)]
+    kinds = ("hihat closed", "hihat closed", "hihat open", "ride", "cymbal") + ("hihat pedal",) * 2 * (sig == (2, 4))
+    hands = [find(rng.choice(kinds)) for _ in range(keeping)]
     notes += [(j * span // keeping, pitch) for j, pitch in enumerate(hands)]
-    notes += [(60 + 480 * j, find("hihat pedal")) for j in range(rng.choice((0, 0, 1, 2)))]
+    if sig != (2, 4):      # a pedal keeps time in 2/4 only, so elsewhere it is a stroke the edges do not count
+        notes += [(60 + 480 * j, find("hihat pedal")) for j in range(rng.choice((0, 0, 1, 2)))]
     if edge == "a tom":
         notes.append((rng.randrange(steps) * SIXTEENTH, find("tom")))
     target = {"strokes at the limit": most(MOST, sig, tempo, 30), "strokes over": most(MOST, sig, tempo, 30) + 1}.get(edge)
@@ -165,21 +169,26 @@ def test_every_groove_bar_written_is_a_beat():
             assert a_beat(notes, drums.sig, tempo, written[k - 1] if k else ()), (case, k)
             assert a_beat(notes, drums.sig, tempo), (case, k)    # its own kick, nothing played onto its line
             reached[f"{drums.sig} at {bpm}"] += 1
+            if drums.sig == (2, 4):
+                _, snare = struck(notes, drums.sig)
+                reached["2/4 with no snare on beat 2"] += 4 not in snare
+                reached["2/4 short of two without its pedal"] += sum(keeps_time(n.pitch, (4, 4)) for n in notes) < 2
         assert not refused(drums, bpm, fills), case
         for bars_ in drums.patterns.values():
             for b in bars_:
                 tempo = bpm if bpm is not None else b.tempo
                 if tempo is None:
                     continue
-                strokes, keeping = len(b.notes), sum(keeps_time(n.pitch) for n in b.notes)
+                strokes, keeping = len(b.notes), sum(keeps_time(n.pitch, drums.sig) for n in b.notes)
                 reached["strokes at the limit"] += strokes == most(MOST, drums.sig, tempo, 0)
                 reached["strokes over"] += strokes == most(MOST, drums.sig, tempo, 0) + 1
                 reached["timekeeping at the limit"] += keeping == most(MOST_KEEPING, drums.sig, tempo, 0)
                 reached["timekeeping over"] += keeping == most(MOST_KEEPING, drums.sig, tempo, 0) + 1
     print(sorted(reached.items()))
     assert min(reached.values()) >= 10, reached
-    assert len(reached) == 4 + len(STEPS) * len(BPMS) + 2, reached
-    assert said(A_BEAT)
+    assert len(reached) == 4 + len(STEPS) * len(BPMS) + 2 + 2, reached
+    assert said(A_BEAT, TWO_FOUR) and holds(is_beat.__doc__ or "", TWO_FOUR_DOC)
+    assert holds(section("CHANGELOG.md", "## [0.16.0]", r"\n## \["), TWO_FOUR_CHANGE)
 
 
 def test_every_pattern_picked_is_a_beat_in_every_bar_and_is_entered_at_its_first_bar_and_played_in_order():

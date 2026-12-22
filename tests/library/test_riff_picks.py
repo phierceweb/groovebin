@@ -196,6 +196,18 @@ def test_a_change_is_counted_on_the_groove_under_a_fill():
 
 AT_215 = ("every bar of a beat has a kick, a snare or sidestick on a beat after the first, 2 timekeeping strokes or more and no tom, "
           "and plays at most 13.1 strokes a second, at most 5.4 of them timekeeping")
+IN_2_4 = ("every bar of a beat has a kick, a snare or sidestick on an eighth after the first, 2 timekeeping strokes or more and no "
+          "tom, and plays at most 13.1 strokes a second, at most 5.4 of them timekeeping; in 2/4 the hi-hat's pedal is a "
+          "timekeeping stroke")
+
+
+def test_in_2_4_a_two_beat_with_its_snare_on_the_ands_is_picked_and_a_pool_with_none_says_the_2_4_rule():
+    two = pool({"t": [((0, 4), (2, 6))]}, sig=(2, 4), hats=(0, 4))
+    assert names(picks(two, "x.x.x.x.", bpm=120.0)) == [("t", 0)]
+    toms = pool({"t": [((0, 4), (2, 6))]}, sig=(2, 4), hats=(0, 4), toms=(5,))
+    with pytest.raises(ValueError) as refused:
+        picks(toms, "x.x.x.x.", bpm=120.0)
+    assert str(refused.value) == f"none of the 1 pattern(s) is a beat at 120 bpm: {IN_2_4}"
 
 
 def test_refusals():

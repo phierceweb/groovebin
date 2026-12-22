@@ -11,7 +11,7 @@ from doc_sentences import holds, section
 from library_fixture import INTRO
 from smf_bytes import EOT, smf
 
-from groovebin import _parsers
+from groovebin import _arguments, _parsers
 from groovebin.cli import main
 
 REASON = "no MThd header: not a Standard MIDI File"
@@ -58,7 +58,7 @@ def test_index_says_nothing_of_no_notes_when_every_pattern_has_some_and_names_no
     assert (rc, out.splitlines()[1:]) == (0, [
         "  1 pattern(s) indexed, 6 not parsed, 0 duplicate(s) skipped", *failure_lines(f"x{k:02d}.mid" for k in range(5)),
         "    and 1 more; every one is listed by: groovebin search --failed", "",
-        f"out : {_parsers.default_db()}"])
+        f"out : {_arguments.default_db()}"])
 
 
 def test_search_failed_lists_every_one_as_show_prints_it_unless_a_limit_is_given(tmp_path, capsys):

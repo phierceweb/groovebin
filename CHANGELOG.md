@@ -3,6 +3,32 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [0.16.0] — 2026-12-22
+
+### Changed
+- `generate --follow` says no file has the name given where the text names no file and holds a character a lane does
+  not, in place of a refusal about the lane or `--meter`.
+- `generate --follow` picks beats in 2/4: there a snare or sidestick on any eighth after the first is a backbeat, and the
+  hi-hat's pedal is a timekeeping stroke.
+- `generate --rhythm` plays the typed kick and snare exactly in every groove bar, over the picked bars' hands, toms and
+  other drums, with no sidestick where a snare lane is typed; its listing gives the strokes added and left out in place
+  of the steps off.
+- `library.generate.phrase` takes `rhythm=` and `voices=`: every groove bar then plays the typed lanes exactly
+  (`library.played.play`), and `Phrase.played` gives each bar's strokes added and left out.
+- `library.beat.timekeeping` takes `pedal`, which counts the hi-hat's pedal in.
+- `library.generate.levelled` and `library.generate.crashed` are in `library.generate_joins`, and
+  `library.generate.families` in `library.groove`; `library.generate` still imports all three.
+
+### Removed
+- `library.generate.HANDS`, `library.generate.voices` and `library.generate.drum_map`, which it imported from
+  `library.groove` and `maps`.
+
+### Added
+- `library.played`: a typed kick and snare played in a phrase's groove bars (`play`, `check`, `Played`, `KICK`, `SNARE`,
+  `SIDESTICK`, `OTHER`, `LOUD`, `DEFAULT_VELOCITY`).
+- `library.riff.is_lane` and `library.riff.LANE_RULE`: whether text holds only a riff lane's characters, and the rule.
+- `library.beat.TWO_FOUR`: `(2, 4)`, the meter whose backbeat `is_beat` reads by the eighth.
+
 ## [0.15.0] — 2026-12-20
 
 ### Changed

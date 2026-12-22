@@ -13,7 +13,7 @@ from typing import NamedTuple
 from .._given import given
 from ..events import Note
 from ..timing import MeterMap
-from .beat import MAX_STROKES_A_SECOND, MAX_TIMEKEEPING_A_SECOND, MIN_TIMEKEEPING, beats, heard
+from .beat import MAX_STROKES_A_SECOND, MAX_TIMEKEEPING_A_SECOND, MIN_TIMEKEEPING, TWO_FOUR, beats, heard
 from .drum_picker import least_cost
 from .generate import FILL_EVERY, Bar, Pick, Pool, nearest
 from .groove import bar_steps, landing_bar
@@ -21,6 +21,7 @@ from .index import MAX_BARS
 from .pattern import meter_text
 
 CHANGE = 3     # what a change of pattern costs, in misses
+LANE_RULE = "a riff lane holds only x, - and . steps, with | between bars"
 
 
 class RiffBar(NamedTuple):
@@ -84,12 +85,17 @@ def riff_bars(notes: Iterable[Note], meters: MeterMap) -> tuple[RiffBar, ...]:
     return tuple(RiffBar(steps, onsets >> k * steps & bar_mask, sounding >> k * steps & bar_mask) for k in range(bars))
 
 
+def is_lane(text: str) -> bool:
+    """Whether ``text`` holds only the characters a riff lane is typed in (`parse_lane`)."""
+    return not set(text) - set("x-.|")
+
+
 def parse_lane(text: str, sig: tuple[int, int]) -> tuple[RiffBar, ...]:
     """A riff typed a step per sixteenth: ``x`` a note starting, ``-`` one still sounding, ``.`` silence, with ``|``
     between bars of ``sig``."""
     steps, bars, before = _steps(sig), [], "."
-    if set(text) - set("x-.|"):
-        raise ValueError(f"{given(text)}: a riff lane holds only x, - and . steps, with | between bars")
+    if not is_lane(text):
+        raise ValueError(f"{given(text)}: {LANE_RULE}")
     for number, cells in enumerate(text.split("|"), 1):
         if len(cells) != steps:
             raise ValueError(_wrong_length(number, len(cells), sig, steps))
@@ -153,10 +159,12 @@ def pick_riff(pool: Pool, bars: int, rng: random.Random, *, fills: bool = False,
     asked = _laid(pool, riff, bars)
     drums, steps = beats(pool, bpm), asked[0].steps
     if not drums.patterns:
+        two_four = pool.sig == TWO_FOUR
         raise ValueError(f"none of the {len(pool.patterns)} pattern(s) is a beat {_at(bpm)}: every bar of a beat has a kick, a snare "
-                         f"or sidestick on a beat after the first, {MIN_TIMEKEEPING} timekeeping strokes or more and no "
-                         f"tom, and plays at most {MAX_STROKES_A_SECOND:g} strokes a second, at most "
-                         f"{MAX_TIMEKEEPING_A_SECOND:g} of them timekeeping")
+                         f"or sidestick on {'an eighth' if two_four else 'a beat'} after the first, {MIN_TIMEKEEPING} "
+                         f"timekeeping strokes or more and no tom, and plays at most {MAX_STROKES_A_SECOND:g} strokes a "
+                         f"second, at most {MAX_TIMEKEEPING_A_SECOND:g} of them timekeeping"
+                         + ("; in 2/4 the hi-hat's pedal is a timekeeping stroke" if two_four else ""))
     if fills and not drums.fills:
         raise ValueError(f"none of the {len(pool.fills)} fill bar(s) plays at most {MAX_STROKES_A_SECOND:g} strokes a "
                          f"second {_at(bpm)}")

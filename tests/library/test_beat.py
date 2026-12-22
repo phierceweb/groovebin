@@ -6,10 +6,10 @@ import pytest
 from riff_cases import EARLY, FOUR, drum_bars
 
 from groovebin.events import Note
-from groovebin.library.beat import bar_seconds, beats, fits_tempo, heard, is_beat
+from groovebin.library.beat import bar_seconds, beats, fits_tempo, heard, is_beat, timekeeping
 from groovebin.library.generate import Pool
 from groovebin.library.pattern import SIXTEENTH
-from groovebin.maps import drum_map
+from groovebin.maps import NAMES, drum_map
 
 OFF = (1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15)     # the snare's steps off the backbeat in 4/4
 
@@ -62,6 +62,15 @@ def test_the_open_hat_the_ride_and_the_cymbals_are_timekeeping(term):
     assert not is_beat(plus(bar_of(hats=()), term, *range(11)), FOUR, 120.0)
 
 
+@pytest.mark.parametrize("map_name", NAMES)
+def test_timekeeping_is_the_hats_rides_and_cymbals_with_the_hats_pedal_only_when_asked(map_name):
+    m = drum_map(map_name)
+    words = {n: (m.term(n) or "").split() for n in m.notes}
+    pedal = {n for n, w in words.items() if w[:2] == ["hihat", "pedal"]}
+    keeping = {n for n, w in words.items() if w[:1] in (["hihat"], ["ride"], ["cymbal"])} - pedal
+    assert pedal and timekeeping(map_name) == keeping and timekeeping(map_name, pedal=True) == keeping | pedal
+
+
 def test_the_hats_pedal_is_a_stroke_and_not_timekeeping():
     assert not is_beat(plus(bar_of(hats=(0,)), "hihat pedal", 4, 8, 12), FOUR, 120.0)
     assert is_beat(plus(bar_of(hats=tuple(range(10))), "hihat pedal", 2, 6), FOUR, 120.0)
@@ -101,6 +110,37 @@ def test_in_6_8_the_backbeat_is_the_second_dotted_quarter_and_the_bar_lasts_thre
                    six, 120.0)
     assert not is_beat(bar_of(snare=(6, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11), kick=(0, 1, 2, 3, 5, 7, 8), hats=(0, 6),
                               steps=12), six, 120.0)
+
+
+TWO = (2, 4)
+
+
+def test_in_2_4_a_snare_or_sidestick_on_any_eighth_after_the_first_is_the_backbeat():
+    for step in (2, 4, 6):
+        assert is_beat(bar_of(snare=(step,), hats=(0, 4), steps=8), TWO, 120.0), step
+        assert is_beat(bar_of(snare=(), side=(step,), hats=(0, 4), steps=8), TWO, 120.0), step
+    for snare in ((0,), (1,), (3,), (5,), (7,), (8,), ()):     # the downbeat, each sixteenth between, the next line
+        assert not is_beat(bar_of(snare=snare, hats=(0, 4), steps=8), TWO, 120.0), snare
+    assert not is_beat(bar_of(snare=(2,)), FOUR, 120.0) and not is_beat(bar_of(snare=(6,)), FOUR, 120.0)
+    for sig, steps in (((3, 4), 12), ((6, 8), 12), ((2, 2), 16)):        # an eighth that is no beat there
+        assert not is_beat(bar_of(snare=(2,), hats=(0, 6), steps=steps), sig, 120.0), sig
+        assert is_beat(bar_of(snare=(steps // 2 if sig == (2, 2) else 6 if sig == (6, 8) else 4,), hats=(0, 6),
+                              steps=steps), sig, 120.0), sig
+
+
+def test_in_2_4_the_hats_pedal_is_timekeeping_toward_both_limits():
+    """2/4 at 120 bpm lasts a second: 5 timekeeping strokes are 5.0 a second, 6 are 6.0."""
+    for pedal in ("hihat pedal", "hihat pedal open"):
+        kit = "addictive-drums-2"
+        assert not is_beat(bar_of(hats=(0,), steps=8, map_name=kit), TWO, 120.0)
+        assert is_beat(plus(bar_of(hats=(0,), steps=8, map_name=kit), pedal, 2), TWO, 120.0), pedal
+        assert is_beat(plus(bar_of(hats=(), steps=8, map_name=kit), pedal, 2, 6), TWO, 120.0), pedal
+        assert not is_beat(plus(bar_of(hats=(), steps=8, map_name=kit), pedal, 2), TWO, 120.0), pedal
+        assert is_beat(bar_of(hats=(0, 1, 2, 3, 5), steps=8, map_name=kit), TWO, 120.0)
+        assert not is_beat(plus(bar_of(hats=(0, 1, 2, 3, 5), steps=8, map_name=kit), pedal, 6), TWO, 120.0), pedal
+        # 4/4 at 120 bpm lasts 2 s: the pedal is not the 2nd timekeeping stroke, nor the 11th, which would be 5.5 a second
+        assert not is_beat(plus(bar_of(hats=(0,), map_name=kit), pedal, 4), FOUR, 120.0), pedal
+        assert is_beat(plus(bar_of(hats=tuple(range(10)), map_name=kit), pedal, 11), FOUR, 120.0), pedal
 
 
 def test_bar_seconds_is_quarter_notes_a_minute_in_every_meter():

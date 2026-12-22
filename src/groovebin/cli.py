@@ -22,7 +22,8 @@ from ._commands_timing import cmd_key, cmd_tempo
 from ._commands_transform import cmd_transform
 from ._commands_diff import cmd_diff
 from ._files import is_file, named, read_song, refuse_overwrite, track_indices
-from ._parsers import build_parser, default_db
+from ._arguments import default_db
+from ._parsers import build_parser
 from ._given import given
 from .library.feel import apply_feel, file_template, pattern_template
 from .library.search import get

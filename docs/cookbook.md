@@ -54,7 +54,7 @@ pedal aside) or ride stroke, averaged over your bars.
 $ groovebin generate --meter 4/4 --bars 4 --rhythm "kick=x.....x.x....... snare=....x.......x..." --seed 1 -o drums.mid
 pool: 10 beat bar(s) from 5 pattern(s), 1 fill bar(s)
 seed 1: 4 bar(s) of 4/4, 52 note(s) in gm
-  typed rhythm: 4 of 4 bar(s) exact, 0 step(s) off, 0 change(s) of pattern
+  typed rhythm: the kick and snare as typed in 4 groove bar(s), 0 stroke(s) added and 0 left out, 0 change(s) of pattern
   bar 1   beat e71f18d6b0 bar 1 of 2
   bar 2   beat e71f18d6b0 bar 2 of 2
   bar 3   beat e71f18d6b0 bar 1 of 2
@@ -63,8 +63,8 @@ out : drums.mid
 ```
 
 Type the kick and snare you want, a character per sixteenth (`x` a stroke, `.` none), and `generate` picks the real
-bars from the index nearest it, staying on one pattern while it fits; they bring their own hi-hat or ride,
-velocities and timing.
+bars from the index nearest it, staying on one pattern while it fits, then plays your kick and snare exactly over
+their hi-hat or ride; the listing counts the strokes it added and left out.
 
 ## Bass to the drums
 
