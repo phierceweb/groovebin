@@ -1,6 +1,6 @@
 """Doc-sync gates: every subcommand has a `groovebin <command>` heading in `docs/usage.md` whose
-section names each of its long flags; links to the repo's own files, relative or as GitHub URLs, resolve
-inside the repo and never into `.ai/`."""
+section names each of its long flags, and a line in `docs/capabilities.md`; links to the repo's own files,
+relative or as GitHub URLs, resolve inside the repo and never into `.ai/`."""
 
 from __future__ import annotations
 
@@ -15,9 +15,11 @@ from test_package_layering import BOUNDARY, rank, unit_of
 
 ROOT = Path(__file__).resolve().parents[1]
 USAGE = ROOT / "docs" / "usage.md"
+CAPABILITIES = ROOT / "docs" / "capabilities.md"
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 REPO_BLOB = "https://github.com/phierceweb/groovebin/blob/main/"
 HEADING = re.compile(r"(#+)\s+`?(.+?)`?\s*$")
+COMMAND_LINK = re.compile(r"\[`([\w-]+)([^`]*)`\]\(usage\.md#groovebin-\1\)")
 
 
 def tracked_docs() -> list[Path]:
@@ -59,6 +61,21 @@ def undocumented(parser: argparse.ArgumentParser, text: str, command: str = "gro
     return missing
 
 
+def capability_faults(parser: argparse.ArgumentParser, text: str) -> list[str]:
+    """What a page of what groovebin can do gets wrong: a command it never links to that command's section of the usage
+    page, and in such a link a command there is not or a long flag the command does not take."""
+    commands = next(a.choices for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+    faults, named = [], set()
+    for name, rest in COMMAND_LINK.findall(text):
+        if name not in commands:
+            faults.append(f"no command {name}")
+            continue
+        named.add(name)
+        faults += [f"{name} takes no {flag}" for flag in re.findall(r"--[\w-]+", rest)
+                   if flag not in long_flags(commands[name])]
+    return faults + [f"nothing on {name}" for name in commands if name not in named]
+
+
 def broken_links(doc: Path, root: Path = ROOT) -> list[str]:
     out = []
     for target in LINK.findall(doc.read_text(encoding="utf-8")):
@@ -79,6 +96,10 @@ def broken_links(doc: Path, root: Path = ROOT) -> list[str]:
 
 def test_usage_names_every_command_and_flag():
     assert undocumented(build_parser(), USAGE.read_text(encoding="utf-8")) == []
+
+
+def test_the_capabilities_page_names_every_command_and_only_flags_they_take():
+    assert capability_faults(build_parser(), CAPABILITIES.read_text(encoding="utf-8")) == []
 
 
 def abbreviation_hits(root: Path = ROOT) -> list[str]:
@@ -158,6 +179,28 @@ def test_a_longer_flag_does_not_document_its_prefix():
 def test_a_top_level_flag_is_caught():
     assert undocumented(_parser(), DOCUMENTED.replace("`--version` prints it.", "")) == [
         "groovebin --version"]
+
+
+NOTES_LINE = "- List a file's notes ([`notes`](usage.md#groovebin-notes)).\n"
+CAN_DO = f"- Move a groove to another kit ([`remap --to`](usage.md#groovebin-remap)).\n{NOTES_LINE}"
+
+
+def test_a_page_with_a_line_for_every_command_passes():
+    assert capability_faults(_parser(), CAN_DO) == []
+
+
+def test_a_command_the_page_leaves_out_is_caught():
+    """Its line gone, its name with no link, and its link to another command's section."""
+    for line in ("", "- `notes`\n", "- [`notes`](usage.md#groovebin-remap)\n"):
+        assert capability_faults(_parser(), CAN_DO.replace(NOTES_LINE, line)) == ["nothing on notes"]
+
+
+def test_a_command_or_flag_the_page_names_and_groovebin_does_not_have_is_caught():
+    """A command there is not, and in a command's second line another command's flag and the start of its own."""
+    for link, fault in (("[`play`](usage.md#groovebin-play)", "no command play"),
+                        ("[`notes --to`](usage.md#groovebin-notes)", "notes takes no --to"),
+                        ("[`notes --ma`](usage.md#groovebin-notes)", "notes takes no --ma")):
+        assert capability_faults(_parser(), f"{CAN_DO}- {link}\n") == [fault]
 
 
 def test_links_are_checked(tmp_path):

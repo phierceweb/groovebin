@@ -36,9 +36,9 @@ bin/run matrix         # lint and the tests on every supported Python, as CI run
 - **One concern per file.** `bin/run lint` runs pw-foundation's file-size gate; if a file is over,
   split it rather than grandfathering it.
 - **Edit commands never overwrite their input.** They write a new file.
-- **Docs travel with code.** A new command or flag is documented in `docs/usage.md`;
-  `tests/test_docs.py` fails when one is missing. User-visible changes go in `CHANGELOG.md`
-  under Unreleased.
+- **Docs travel with code.** A new command or flag is documented in `docs/usage.md`, and a new
+  command gets a line in `docs/capabilities.md`; `tests/test_docs.py` checks for them.
+  User-visible changes go in `CHANGELOG.md` under Unreleased.
 - Public signatures are annotated, and `bin/run lint` checks the package with mypy. An annotation says what
   the code takes and returns; `X | None` types.
 - src-layout, no `sys.path` manipulation.

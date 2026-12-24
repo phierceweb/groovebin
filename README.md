@@ -27,6 +27,9 @@ EZbass installs, the root it reads from each bassline matches the bass note of E
 89.7% of beats; that is one vendor's library, and other styles may read differently. It calls a chord major or
 minor only where the bass plays the third.
 
+[docs/capabilities.md](https://github.com/phierceweb/groovebin/blob/main/docs/capabilities.md) says what it can do
+in plain words.
+
 Status: alpha. Commands, the library API and the index format may change before 1.0.
 
 ## Install
@@ -54,6 +57,7 @@ Needs Python 3.12 or newer.
     groovebin roots bassline.mid --map ezbass -o roots.mid
     groovebin bass --drums verse.mid --drum-map gm --chords "| Am | F G |" -o bass.mid
 
+What it can do: [docs/capabilities.md](https://github.com/phierceweb/groovebin/blob/main/docs/capabilities.md).
 Usage: [docs/usage.md](https://github.com/phierceweb/groovebin/blob/main/docs/usage.md).
 Python API: [docs/api.md](https://github.com/phierceweb/groovebin/blob/main/docs/api.md).
 Cookbook: [docs/cookbook.md](https://github.com/phierceweb/groovebin/blob/main/docs/cookbook.md).

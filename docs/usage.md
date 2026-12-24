@@ -1,7 +1,8 @@
 # Using groovebin
 
-Every command and flag. For five jobs from start to finish, each command with what it prints, see the
-[cookbook](cookbook.md); for the Python library, [api.md](api.md).
+Every command and flag. For what groovebin can do, in plain words, see [capabilities.md](capabilities.md); for five
+jobs from start to finish, each command with what it prints, the [cookbook](cookbook.md); for the Python library,
+[api.md](api.md).
 
 ## Table of contents
 

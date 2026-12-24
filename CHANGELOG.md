@@ -3,6 +3,11 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [0.17.1] — 2026-12-24
+
+### Added
+- `docs/capabilities.md`: what groovebin can do, in plain words.
+
 ## [0.17.0] — 2026-12-23
 
 ### Changed
