@@ -714,14 +714,17 @@ print, and says so.
         --rhythm "kick=..x.....x.......|x.......x.x...x. snare=....x.......x..."
     groovebin generate --follow bass.mid --follow-map ezbass --role verse --fills -o verse.mid
     groovebin generate --follow "x-x-x-x-x-x-....|x---....x-x-x-x-" --meter 4/4 --bars 8 -o verse.mid
+    groovebin generate --follow bass.mid --follow-map ezbass --follow-kick --role verse -o verse.mid
+    groovebin generate --follow bass.mid --follow-map ezbass --follow-kick --follow-hands --role chorus -o chorus.mid
 
-Writes a drum phrase picked bar by bar from the library: a picker over real bars, not a model. The
-first bar starts a pattern; each next bar has the kick and snare onsets (the notes each pattern's drum
-map calls kick and snare, on a sixteenth grid) nearest those of the bar that followed the last pick in
-its own pattern. With `--fills`, every fourth bar is the fill bar nearest the groove bar it replaces; a
-fill whose last bar is only a landing gives the bar before it. Timing moves up to 5 ticks and velocity
-up to 6, and each note ends by the next note of its pitch, so a reader pairs every note-off with its own
-note. The file holds the first pick's tempo, or a `--follow` file's own, and the meter, at 960 PPQ.
+Writes a drum phrase picked bar by bar from the library: a picker over real bars, not a model. With `--rhythm` and
+with `--follow-kick`, a kick and a snare are then played over those bars. The first bar starts a pattern; each next
+bar has the kick and snare onsets (the notes each pattern's drum map calls kick and snare, on a sixteenth grid)
+nearest those of the bar that followed the last pick in its own pattern. With `--fills`, every fourth bar is the fill
+bar nearest the groove bar it replaces; a fill whose last bar is only a landing gives the bar before it. Timing moves
+up to 5 ticks and velocity up to 6 (a soft kick under `--follow-kick` and a soft snare under `--follow-hands` by
+more), and each note ends by the next note of its pitch, so a reader pairs every note-off with its own note. The file
+holds the first pick's tempo, or a `--follow` file's own, and the meter, at 960 PPQ.
 
 `--rhythm` picks the bars another way: to a kick and a snare you type, as lanes the way `search --rhythm`
 reads them — a step per sixteenth, `|` between bars, each bar the meter's length, a lane of one bar playing in
@@ -750,10 +753,10 @@ between bars, each bar the meter's length. In a file a note starts on the sixtee
 names no file is a lane, and is refused as naming no file where it ends in `.mid` or `.midi`, holds a `/`, or holds a
 character a lane does not.
 
-A groove bar plays at most 13.1 strokes a second, at most 5.4 of them timekeeping (the hi-hat but not its pedal, the
-ride and the cymbals), and has a kick, a snare or sidestick on a beat after the first, two timekeeping strokes or
-more and no tom. A pattern is picked only if every bar of it is a beat. A phrase enters a pattern at its first bar
-and plays its bars in order, the last followed by the first.
+A picked groove bar plays at most 13.1 strokes a second, at most 5.4 of them timekeeping (the hi-hat but not its
+pedal, the ride and the cymbals), and has a kick, a snare or sidestick on a beat after the first, two timekeeping
+strokes or more and no tom. A pattern is picked only if every bar of it is a beat. A phrase enters a pattern at its
+first bar and plays its bars in order, the last followed by the first.
 
 - A beat of the bar is the meter's own: a quarter note in 4/4 and 3/4, a dotted quarter in 6/8 and 12/8.
 - In 2/4 the snare or sidestick may fall on any eighth after the first, and the hi-hat's pedal is a timekeeping
@@ -765,31 +768,78 @@ and plays its bars in order, the last followed by the first.
   read at its own tagged tempo, a pattern with no tag passes both limits, and a later pattern can play faster than
   its own tempo. `--tempo` holds the pool to the tempos given.
 
-A miss is a sixteenth with a kick or a snare where no riff note starts, or a riff note that starts with neither; a
-bar where no riff note starts has none. A kick or a snare counts on the sixteenth nearest its start, so one played
-just ahead of a bar line counts in the bar after it, not its own; a sidestick counts as a snare.
+`--follow` picks by misses unless `--follow-kick` is given without `--follow-hands`. A miss is a sixteenth with a kick
+or a snare where no riff note starts, or a riff note that starts with neither; a bar where no riff note starts has
+none. A kick or a snare counts on the sixteenth nearest its start, so one played just ahead of a bar line counts in
+the bar after it, not its own; a sidestick counts as a snare.
 
-The phrase is the sequence of beats with the fewest misses, a change of pattern counting as 3. A change of pattern is
-any bar that is not the bar after the pick before it in its own pattern, as `--rhythm` counts one, so starting a
-pattern again before its last bar is one. Of equal sequences it is the one whose bars' tagged tempos are nearest the
-riff's by ratio, half and double it counting as equally far and a bar with no tag as at the riff's tempo, and then
-the seed's; a riff with no tempo goes straight to the seed. With `--fills`, every fourth bar is a fill that plays at
-most 13.1 strokes a second, a tom allowed: the one that leaves the fewest misses in its bar and the next, then the
-one nearest the groove bar it replaces, then the seed's. The groove bars are those picked without `--fills`. No bar
-is edited to fit: the listing gives the misses, the changes of pattern and how many of the pool's patterns are a beat
-at the riff's tempo, or at their own. The counts are of the patterns as the library holds them: the timing each note
-is then given can write a stroke near midway between two sixteenths on either one.
+The phrase is then the sequence of beats with the fewest misses, a change of pattern counting as 3. A change of
+pattern is any bar that is not the bar after the pick before it in its own pattern, as `--rhythm` counts one, so
+starting a pattern again before its last bar is one. Of equal sequences it is the one whose bars' tagged tempos are
+nearest the riff's by ratio, half and double it counting as equally far and a bar with no tag as at the riff's tempo,
+and then the seed's; a riff with no tempo goes straight to the seed. With `--fills`, every fourth bar is a fill that
+plays at most 13.1 strokes a second, a tom allowed: the one that leaves the fewest misses in its bar and the next,
+then the one nearest the groove bar it replaces, then the seed's. The groove bars are those picked without `--fills`.
+Without `--follow-kick` no bar is edited to fit: the listing gives the misses, the changes of pattern and how many of
+the pool's patterns are a beat at the riff's tempo, or at their own. The counts are of the patterns as the library
+holds them: the timing each note is then given can write a stroke near midway between two sixteenths on either one.
 
-The beat runs on through the riff's rests, and a pattern with a tom in any bar, a floor-tom beat among them, is never
-picked for a groove bar. A pool with no beat at the tempo it is read at is refused, and so is `--fills` where no fill
-plays at most 13.1 strokes a second.
+The beat runs on through the riff's rests (with `--follow-kick`, its hands and the snare do), and a pattern with a tom
+in any bar, a floor-tom beat among them, is never picked for a groove bar. A pool with no beat at the tempo it is read
+at is refused, and so is `--fills` where no fill plays at most 13.1 strokes a second.
 
 A file's riff runs from bar 1 to the bar its last note starts in, or to the next bar where that start rounds onto the
-bar line, and is refused where the meter changes inside it. Every note is the riff's unless `--follow-track` names the tracks to read, or `--follow-map` the bass map whose
-keyswitches to leave out. `--meter` may be left out with a file, whose own is then used, 4/4 where it names none; one
-that is given must be the file's. The phrase takes the file's tempo changes up to its end, and no tempo from a file
-with none. `--bars` may be left out with any riff and is then the riff's length; a longer one repeats the riff, and a
-shorter one cuts it. `--follow` and `--rhythm` do not go together.
+bar line, and is refused where the meter changes inside it. Every note is the riff's unless `--follow-track` names the
+tracks to read, or `--follow-map` the bass map whose keyswitches to leave out. `--meter` may be left out with a file,
+whose own is then used, 4/4 where it names none; one that is given must be the file's. The phrase takes the file's
+tempo changes up to its end, and no tempo from a file with none. `--bars` may be left out with any riff and is then
+the riff's length; a longer one repeats the riff, and a shorter one cuts it. `--follow` and `--rhythm` do not go
+together.
+
+`--follow-kick` writes the kick on the notes of a `--follow` file in 4/4, around a snare on beats 2 and 4, over the
+hands of one beat or, with `--follow-hands`, of the beats `--follow` alone picks. A typed lane, which holds no pitch
+and no velocity, is refused with it, and so is `--fills`; `--follow-hands` is refused without it.
+
+- The riff's notes in one eighth note of a bar are one strum: on the first one's sixteenth, with the lowest one's
+  note and the loudest one's velocity.
+- The riff asks for a kick on a strum with another note than the strum before it, octaves aside; on one with no strum
+  in the eighth before it, such as the first after a hold or a rest; and on one louder than the strum before it and,
+  where the eighth after it has a strum, at least as loud as that. It asks for none in the eighth that beat 2 or beat
+  4 starts. The strum before a riff's first is its last, and `--bars` repeats or cuts the kicks the whole riff asks
+  for.
+- Between those go the kicks of a real beat: of the pool's beats with a snare or sidestick on beats 2 and 4 of every bar
+  and nowhere else, the one whose kick is nearest the strums. A kick or a strum without the other on its sixteenth
+  counts one against a beat; in the eighths beats 2 and 4 start, each of its kicks counts two and a strum nothing.
+- A kick of that beat just ahead of a bar line inside the phrase counts on the downbeat after. That beat's kicks are
+  left out in the eighths beats 2 and 4 start, and in an eighth with no strum right after an eighth the riff asks for
+  a kick in, the phrase's first eighth coming after its last. With no such beat the kick is the riff's alone, and with
+  no kick from either it is that of the bars the hands are from.
+- Without `--follow-hands`, the hands and every other drum are one pattern's, played from its first bar in order: of
+  the pool's beats, the one whose kick and snare, a sidestick not counted, are nearest the riff's kicks and a snare on
+  beats 2 and 4.
+- With `--follow-hands` they are the ones the same command and seed write without it and without `--follow-kick`, note
+  for note, less only the cymbals left out below. So the pattern can change inside the phrase, and a longer `--bars`
+  can pick other beats for its first bars. With it, where the loudest snare on a beat 2 or a beat 4 is softer than
+  velocity 64, that stroke alone takes the middle velocity, the higher of two, of the phrase's snares at 64 or more;
+  with none that loud it stays.
+- A crash, a china or a splash of the picked bars (a note whose term starts `cymbal`, so no hi-hat, ride or choke) is
+  left out unless it is on beat 2, on beat 4 or on a sixteenth the riff asks for a kick on. Each counts on the
+  sixteenth nearest its start once the timing has moved it, and one just ahead of the phrase's end on the downbeat of
+  bar 1. A phrase that would strike them on at least twice as many sixteenths as it has bars keeps every one.
+- The snare is on beats 2 and 4 of every bar and nowhere else, with no sidestick. It and the kick are played as
+  `--rhythm` plays typed lanes.
+- No kick is softer than the middle one of the phrase's kicks at velocity 64 or more.
+
+Of beats as near, the one the kick is from, and without `--follow-hands` the one the hands are from, is the one tagged
+nearest the riff's tempo by ratio, as above; those hands then go to the seed, and the beat the kick is from is the
+same whatever the seed. Neither beat is chosen by a stroke played just ahead of a bar line. The kick is on the
+sixteenth nearest its strum, so it can be off the notes of a riff that swings or is played loose, and a bar can play
+more than 13.1 strokes a second once its kick is written. The listing gives the phrase's strums and how many tracks
+hold the riff's notes, the kicks the riff asks for, those filled in and the beat they are from, the strokes added and
+left out for the kick and snare, the cymbals left out where any are, and how many of the pool's patterns are a beat,
+in place of the misses and the changes of pattern. In a file that holds more than the riff, name the riff's track with
+`--follow-track`: every note read is a strum's. `bass --drums` over the file writes a bass to a kick that came from
+the riff.
 
 Bars from different patterns can join awkwardly, and two options, both off unless given, smooth the joins:
 
@@ -802,7 +852,8 @@ Bars from different patterns can join awkwardly, and two options, both off unles
 - `--level` scales each bar's velocities so its kick and snare median matches the first such median in
   the phrase, before the velocity is humanised. The picks and the timing stay as the seed gives them.
 
-With `--rhythm`, `--crash` and `--level` work on the bars before the typed kick and snare are played.
+With `--rhythm` and with `--follow-kick`, `--level` works on the bars before the kick and snare are played over them,
+and so does `--crash` with `--rhythm`. A `--follow-kick` phrase has no fill, so `--crash` adds nothing to it.
 
 The listing names the pool, the seed, every bar's source pattern, and what `--crash` and `--level` did;
 the same seed, options and index give the same file. Patterns need a drum map (`groovebin index --map`).
@@ -820,6 +871,8 @@ the same seed, options and index give the same file. Patterns need a drum map (`
 | `--follow FILE\|LANE` | pick beats whose kick and snare land on this riff's notes: a `.mid` file or a typed lane |
 | `--follow-track N` | read only this track of the `--follow` file, from 1 (repeatable) |
 | `--follow-map MAP` | the bass map the `--follow` file's notes follow; its keyswitches are not riff notes |
+| `--follow-kick` | with a `--follow` file in 4/4, write the kick on the riff's notes, with a snare on 2 and 4, over the hands of one beat unless `--follow-hands` is given |
+| `--follow-hands` | with `--follow-kick`, take the hi-hats, cymbals and other drums from the beats `--follow` alone picks |
 | `--fills` | every fourth bar from a fill pattern |
 | `--crash` | a crash on the downbeat after each fill |
 | `--level` | level each bar's velocities to one kick and snare median |

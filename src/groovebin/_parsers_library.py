@@ -54,10 +54,12 @@ def add_library(sub) -> None:
 
     ge = sub.add_parser("generate", help="a drum phrase picked bar by bar from real library bars, as a MIDI file",
                         description="Every bar is a real bar of a matching pattern; with --rhythm, every bar but a fill "
-                                    "plays the typed kick and snare. Unless --rhythm or --follow picks them, the first starts a "
-                                    "pattern and each next has the kick and snare onsets nearest those of the bar that "
-                                    "followed the last pick in its own pattern. Timing moves up to 5 ticks and velocity "
-                                    "up to 6.")
+                                    "plays the typed kick and snare, and with --follow-kick every bar plays a snare "
+                                    "on beats 2 and 4, with the kick written on the riff where it asks for one. Unless "
+                                    "--rhythm or --follow picks them, the first starts a pattern and each next has the "
+                                    "kick and snare onsets nearest those of the bar that followed the last pick in its "
+                                    "own pattern. Timing moves up to 5 ticks; velocity moves up to 6, or more where "
+                                    "--follow-kick raises a soft kick or --follow-hands a soft snare.")
     ge.add_argument("--meter", metavar="N/D", help="e.g. 4/4; patterns with any bar in another meter are left out "
                                                    "(required, but for a --follow file: its own)")
     ge.add_argument("--bars", type=whole, metavar="N", help="the phrase's length in bars (required, but with --follow: "
@@ -75,6 +77,11 @@ def add_library(sub) -> None:
                     help="read only this track of a --follow file, from 1 (repeatable)")
     ge.add_argument("--follow-map", choices=ALL_NAMES, metavar="MAP",
                     help="the bass map a --follow file's notes follow; its keyswitches are not riff notes")
+    ge.add_argument("--follow-kick", action="store_true",
+                    help="with a --follow file in 4/4, write the kick on the riff's notes, with a snare on 2 and 4, over "
+                         "the hands of one beat unless --follow-hands is given")
+    ge.add_argument("--follow-hands", action="store_true",
+                    help="with --follow-kick, take the hi-hats, cymbals and other drums from the beats --follow alone picks")
     ge.add_argument("--fills", action="store_true", help="every fourth bar from a fill pattern")
     ge.add_argument("--crash", action="store_true",
                     help="a crash on the downbeat after each fill, in place of the hat or ride stroke there")

@@ -8,8 +8,9 @@ from groovebin.harmony import chart, chart_spans, parse_key
 from groovebin.library.bass_drums import bass_by_rules
 from groovebin.library.bass_rules import bass_line
 from groovebin.library.beat import beats, fits_tempo, is_beat
-from groovebin.library.generate import Bar, Pool, phrase
-from groovebin.library.riff import Fit, fit, laid, parse_lane, pick_riff, riff_bars
+from groovebin.library.generate import Bar, Phrase, Pool, phrase
+from groovebin.library.riff import Fit, beats_or_refuse, fit, laid, parse_lane, pick_riff, riff_bars, sixteenth, tempo_tie
+from groovebin.library.riff_kick import RiffKick, Strum, firmed, kick_phrase, riff_kicks, riff_strums
 from groovebin import transforms
 from groovebin.compare import Changed, Difference, TrackDifference, compare
 from groovebin.song import Part, Song
@@ -62,14 +63,16 @@ def test_a_bassline_takes_the_spans_of_a_chart_with_rests() -> None:
     assert by_rules.notes and by_rules.approaches == 0
 
 
+def pattern(key: str, kicks: tuple[int, ...], snares: tuple[int, ...]) -> tuple[Bar, ...]:
+    """A bar of 4/4 tagged 120 bpm, its kicks and snares on those sixteenths, with hi-hats on 1 and 3."""
+    notes = tuple(sorted([Note(s * 240, 120, 10, 36, 100) for s in kicks] + [Note(s * 240, 120, 10, 38, 100) for s in snares]
+                         + [Note(s * 240, 120, 10, 42, 80) for s in (0, 8)], key=lambda n: (n.tick, n.pitch)))
+    return (Bar(key, key, 0, 1, notes, sum(1 << s for s in kicks) | sum(1 << s for s in snares) << 16, 120.0, "gm"),)
+
+
 def test_a_phrase_is_picked_to_a_riff_of_notes_or_a_typed_lane_and_its_fit_counted() -> None:
     """Both patterns are a beat at 120 bpm: a kick on 1, a snare on 3, hi-hats on 1 and 3; `halves` adds a kick on 3,
     `fours` snares on 2 and 4. The riff's notes are on 1 and 3."""
-    def pattern(key: str, kicks: tuple[int, ...], snares: tuple[int, ...]) -> tuple[Bar, ...]:
-        notes = tuple(sorted([Note(s * 240, 120, 10, 36, 100) for s in kicks] + [Note(s * 240, 120, 10, 38, 100) for s in snares]
-                             + [Note(s * 240, 120, 10, 42, 80) for s in (0, 8)], key=lambda n: (n.tick, n.pitch)))
-        return (Bar(key, key, 0, 1, notes, sum(1 << s for s in kicks) | sum(1 << s for s in snares) << 16, 120.0, "gm"),)
-
     pool = Pool((4, 4), {"halves": pattern("halves", (0, 8), (8,)), "fours": pattern("fours", (0,), (4, 8, 12))}, (), 0)
     from_notes = riff_bars([Note(0, PPQ, 1, 40, 90), Note(2 * PPQ, PPQ, 1, 40, 90)], FOUR)
     assert from_notes == parse_lane("x---....x---....", (4, 4))
@@ -79,6 +82,27 @@ def test_a_phrase_is_picked_to_a_riff_of_notes_or_a_typed_lane_and_its_fit_count
     assert (found.bars, found.misses, found.changes, found.beats, found.patterns, found.bpm) == (3, 0, 0, 2, 2, 120.0)
     assert laid(from_notes, 2) == from_notes * 2 and is_beat(pool.patterns["fours"][0], (4, 4), 215.0)
     assert len(beats(pool, None).patterns) == 2 and fits_tempo(pool.patterns["halves"][0], (4, 4), None)
+
+
+def test_a_kick_is_written_on_a_riffs_strums() -> None:
+    """The riff's note changes on the third sixteenth of beat 3, where the kick it asks for is; the one on beat 1 is the
+    beat's own, as is the snare on 2 and 4."""
+    strums = riff_strums([Note(0, PPQ, 1, 40, 90), Note(10 * PPQ // 4, PPQ, 1, 43, 90)], FOUR)
+    assert strums == ((Strum(0, 4, 90), Strum(10, 7, 90)),) and riff_kicks(strums) == (1 | 1 << 10,)
+    pool = Pool((4, 4), {"beat": pattern("beat", (0, 8), (4, 12))}, (), 0)
+    found: tuple[Phrase, RiffKick] = kick_phrase(pool, strums, bars=2, seed=1, bpm=120.0)
+    ph, kick = found
+    assert (kick.strums, kick.asked, kick.filled, kick.beats, kick.patterns, kick.bpm) == (4, 4, 2, 1, 1, 120.0)
+    crashes: int = kick.cymbals_left_out
+    assert crashes == 0
+    followed: tuple[Phrase, RiffKick] = kick_phrase(pool, strums, bars=2, seed=1, bpm=120.0,
+                                                    pick=partial(pick_riff, riff=parse_lane("x---------x-----", (4, 4)), bpm=120.0))
+    assert [p.bar for p in followed[0].picks] == [p.bar for p in ph.picks] and followed[1] == kick
+    assert [p.distance for p in followed[0].picks] == [4, 4] and [p.distance for p in ph.picks] == [2, 2]
+    assert kick.beat == pool.patterns["beat"][0] and [lanes.kick for lanes in kick.lanes] == [1 | 1 << 8 | 1 << 10] * 2
+    assert firmed(ph) == ph and sorted(sixteenth(n.tick, 960) for n in ph.notes if n.pitch == 36) == [0, 8, 10, 16, 24, 26]
+    assert beats_or_refuse(pool, 120.0).patterns == pool.patterns
+    assert tempo_tie(pool.patterns["beat"][0], 240.0) == 1000 and sixteenth(PPQ // 8, PPQ) == 1
 
 
 def test_retimed_moves_notes_events_or_both_from_a_list_or_a_tuple() -> None:

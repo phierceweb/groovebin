@@ -3,6 +3,23 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [0.17.0] — 2026-12-23
+
+### Changed
+- `library.riff.laid` repeats or cuts bars of any kind, not `RiffBar`s alone.
+
+### Added
+- `generate --follow-kick`: with a `--follow` file in 4/4, a kick written on the riff's notes and filled in from a
+  real beat's, and a snare on beats 2 and 4, over the hands of one beat or, with `--follow-hands`, of the beats
+  `--follow` alone picks. Soft kicks are raised, and with `--follow-hands` soft snares. A crash off beats 2 and 4 and
+  off the riff's kicks is left out, unless the phrase keeps time on crashes. The listing gives the kicks the riff asks
+  for, those filled in and the beat they are from, and the cymbals left out.
+- `library.riff_kick`: a kick written on a riff's notes in 4/4, with a snare on beats 2 and 4, over the hands of one
+  beat or of the bars a `pick` gives (`riff_strums`, `riff_kicks`, `kick_phrase`, `firmed`, `Strum`, `RiffKick`,
+  `FOUR_FOUR`, `STEPS`, `EIGHTHS`, `BACKBEAT`, `BACK_EIGHTHS`).
+- `library.riff.beats_or_refuse`, `library.riff.tempo_tie` and `library.riff.sixteenth`: the pool's beats or the refusal
+  where there is none, how far a bar's tagged tempo is from another, and the sixteenth nearest a tick.
+
 ## [0.16.0] — 2026-12-22
 
 ### Changed

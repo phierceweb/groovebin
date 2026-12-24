@@ -25,6 +25,7 @@ from .library.groove_text import lane, parse_rhythm, rhythm_text
 from .library.index import build, refuse_source
 from .library.pattern import bar_ticks
 from .library.riff import fit, pick_riff
+from .library.riff_kick import kick_phrase
 from .library.search import failed, get, pattern_rhythm, query_bars, search, similar
 from .library.show import show
 from .maps import NAMES, stroke
@@ -118,25 +119,30 @@ def cmd_generate(args: argparse.Namespace) -> int:
     pool = load_pool(args.db or default_db(), sig=sig, category=args.category, role=args.role, tempo=args.tempo,
                      intensity=args.intensity, fills=args.fills)
     seed = args.seed if args.seed is not None else secrets.randbelow(2**32)
-    pick: Callable[..., list[Pick]] | None = None
-    rhythm: tuple[Lanes, ...] | None = None
-    voices: tuple[int, ...] = ()
-    if riff is not None:
-        bpm = riff_bpm(riff, bars * bar_ticks(sig))
-        pick = partial(pick_riff, riff=riff.bars, bpm=bpm)
-    elif args.rhythm is not None:
-        rhythm, voices = parse_rhythm(args.rhythm)
-        if VOICES.index("hands") in voices:
-            raise InvalidInputError("generate picks by kick and snare: leave the hands lane out of --rhythm")
-        pick = partial(pick_drums, rhythm=rhythm, voices=voices)
-    ph = phrase(pool, bars=bars, seed=seed, fills=args.fills, map_name=args.map, unmapped=args.unmapped,
-                crash=args.crash, level=args.level, pick=pick, rhythm=rhythm, voices=voices)
+    bpm = riff_bpm(riff, bars * bar_ticks(sig))
+    pick: Callable[..., list[Pick]] | None = None if riff is None else partial(pick_riff, riff=riff.bars, bpm=bpm)
+    if riff is not None and riff.strums is not None:     # no --crash: one follows a fill, and there is none
+        ph, kick = kick_phrase(pool, riff.strums, bars=bars, seed=seed, bpm=bpm, map_name=args.map,
+                               unmapped=args.unmapped, level=args.level, pick=pick if args.follow_hands else None)
+        listing = [*_views_library.picked(pool, ph),
+                   *_views_library.kicked(riff.name, riff.tracks, ph, kick, beats=args.follow_hands)]
+    else:
+        rhythm: tuple[Lanes, ...] | None = None
+        voices: tuple[int, ...] = ()
+        if args.rhythm is not None:
+            rhythm, voices = parse_rhythm(args.rhythm)
+            if VOICES.index("hands") in voices:
+                raise InvalidInputError("generate picks by kick and snare: leave the hands lane out of --rhythm")
+            pick = partial(pick_drums, rhythm=rhythm, voices=voices)
+        ph = phrase(pool, bars=bars, seed=seed, fills=args.fills, map_name=args.map, unmapped=args.unmapped,
+                    crash=args.crash, level=args.level, pick=pick, rhythm=rhythm, voices=voices)
+        listing = _views_library.picked(pool, ph, typed=voices)
+        if riff is not None:
+            listing += _views_library.followed(riff.name, fit(pool, ph.picks, riff.bars, bpm))
     atomic_write_bytes(args.out, write(with_riff_tempo(phrase_song(ph), riff, ph.ticks)))
-    print("\n".join(_views_library.picked(pool, ph, typed=voices)))
-    if riff is not None:
-        print("\n".join(_views_library.followed(riff.name, fit(pool, ph.picks, riff.bars, bpm))))
-        if riff.skipped_meters:
-            print(_views.meter_warning(riff.skipped_meters, riff.name))
+    print("\n".join(listing))
+    if riff is not None and riff.skipped_meters:
+        print(_views.meter_warning(riff.skipped_meters, riff.name))
     print(f"out : {given(args.out)}")
     return 0
 

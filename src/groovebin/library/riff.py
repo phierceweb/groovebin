@@ -54,6 +54,11 @@ def _wrong_length(number: int, found: int, sig: tuple[int, int], steps: int) -> 
     return f"bar {number} of the riff has {found} step(s): a bar of {meter_text(sig)} has {steps}"
 
 
+def sixteenth(tick: int, ppq: int) -> int:
+    """The sixteenth nearest ``tick``, the later of two as near, counted from tick 0."""
+    return (8 * tick + ppq) // (2 * ppq)
+
+
 def riff_bars(notes: Iterable[Note], meters: MeterMap) -> tuple[RiffBar, ...]:
     """The bars from bar 1 to the one the last of ``notes`` starts in, one meter throughout. A note sounds from the
     sixteenth its start rounds to up to the one its end rounds to, and for one at least; a start that rounds onto a
@@ -70,13 +75,9 @@ def riff_bars(notes: Iterable[Note], meters: MeterMap) -> tuple[RiffBar, ...]:
             raise ValueError(f"the riff changes meter at bar {bar}, from {meter_text(sig)} to {meter_text(other)}: it is "
                              "followed in one meter")
     steps, onsets, sounding = _steps(sig), 0, 0
-
-    def step(tick: int) -> int:
-        return (8 * tick + meters.ppq) // (2 * meters.ppq)
-
     for n in notes:
-        start = step(n.tick)
-        stop = min(max(step(n.end), start + 1), bars * steps)
+        start = sixteenth(n.tick, meters.ppq)
+        stop = min(max(sixteenth(n.end, meters.ppq), start + 1), bars * steps)
         if start >= 0:
             onsets |= 1 << start
         if stop > 0:
@@ -110,7 +111,7 @@ def parse_lane(text: str, sig: tuple[int, int]) -> tuple[RiffBar, ...]:
     return tuple(bars)
 
 
-def laid(riff: Sequence[RiffBar], bars: int) -> tuple[RiffBar, ...]:
+def laid[T](riff: Sequence[T], bars: int) -> tuple[T, ...]:
     """``riff`` repeating or cut to ``bars`` bars."""
     if not 1 <= bars <= MAX_BARS:
         raise ValueError(f"a phrase of {bars} bar(s): 1 to {MAX_BARS}")
@@ -142,9 +143,22 @@ def _at(bpm: float | None) -> str:
     return "at its own tempo" if bpm is None else f"at {bpm:g} bpm"
 
 
-def _tie(bar: Bar, bpm: float | None) -> int:
+def tempo_tie(bar: Bar, bpm: float | None) -> int:
     """How far ``bar``'s tagged tempo is from ``bpm`` by ratio, half and double alike; 0 with either missing."""
     return 0 if bpm is None or bar.tempo is None else round(1000 * abs(log2(bar.tempo / bpm)))
+
+
+def beats_or_refuse(pool: Pool, bpm: float | None) -> Pool:
+    """`beat.beats` of ``pool`` at ``bpm``, refused where no pattern is one."""
+    drums = beats(pool, bpm)
+    if not drums.patterns:
+        two_four = pool.sig == TWO_FOUR
+        raise ValueError(f"none of the {len(pool.patterns)} pattern(s) is a beat {_at(bpm)}: every bar of a beat has a kick, a snare "
+                         f"or sidestick on {'an eighth' if two_four else 'a beat'} after the first, {MIN_TIMEKEEPING} "
+                         f"timekeeping strokes or more and no tom, and plays at most {MAX_STROKES_A_SECOND:g} strokes a "
+                         f"second, at most {MAX_TIMEKEEPING_A_SECOND:g} of them timekeeping"
+                         + ("; in 2/4 the hi-hat's pedal is a timekeeping stroke" if two_four else ""))
+    return drums
 
 
 def pick_riff(pool: Pool, bars: int, rng: random.Random, *, fills: bool = False, riff: Sequence[RiffBar],
@@ -157,19 +171,12 @@ def pick_riff(pool: Pool, bars: int, rng: random.Random, *, fills: bool = False,
     it replaces, then ``rng``'s. A bar is read with what the pick before it plays onto its line (`Bar.carried`) and
     with its sidestick as a snare. A pick's distance is its misses; a fill's is its steps from the bar it replaces."""
     asked = _laid(pool, riff, bars)
-    drums, steps = beats(pool, bpm), asked[0].steps
-    if not drums.patterns:
-        two_four = pool.sig == TWO_FOUR
-        raise ValueError(f"none of the {len(pool.patterns)} pattern(s) is a beat {_at(bpm)}: every bar of a beat has a kick, a snare "
-                         f"or sidestick on {'an eighth' if two_four else 'a beat'} after the first, {MIN_TIMEKEEPING} "
-                         f"timekeeping strokes or more and no tom, and plays at most {MAX_STROKES_A_SECOND:g} strokes a "
-                         f"second, at most {MAX_TIMEKEEPING_A_SECOND:g} of them timekeeping"
-                         + ("; in 2/4 the hi-hat's pedal is a timekeeping stroke" if two_four else ""))
+    drums, steps = beats_or_refuse(pool, bpm), asked[0].steps
     if fills and not drums.fills:
         raise ValueError(f"none of the {len(pool.fills)} fill bar(s) plays at most {MAX_STROKES_A_SECOND:g} strokes a "
                          f"second {_at(bpm)}")
     grooves = drums.bars
-    ties = [_tie(b, bpm) for b in grooves]
+    ties = [tempo_tie(b, bpm) for b in grooves]
     unit = bars * (max(ties) + 1) + 1     # more than the ties a phrase can add up, so they only order equal misses
 
     def missed(bar: Bar, onto: int, here: RiffBar) -> int:

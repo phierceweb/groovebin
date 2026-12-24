@@ -6,7 +6,7 @@ from doc_sentences import holds, section
 from groovebin.library.pattern import SIXTEENTH
 from groovebin.maps import drum_map
 
-A_BEAT = ("A groove bar plays at most 13.1 strokes a second, at most 5.4 of them timekeeping (the hi-hat but not its "
+A_BEAT = ("A picked groove bar plays at most 13.1 strokes a second, at most 5.4 of them timekeeping (the hi-hat but not its "
           "pedal, the ride and the cymbals), and has a kick, a snare or sidestick on a beat after the first, two "
           "timekeeping strokes or more and no tom.")
 TWO_FOUR = ("In 2/4 the snare or sidestick may fall on any eighth after the first, and the hi-hat's pedal is a "
@@ -18,7 +18,10 @@ WHOLE = "A pattern is picked only if every bar of it is a beat."
 IN_ORDER = "A phrase enters a pattern at its first bar and plays its bars in order, the last followed by the first."
 A_MISS = ("A miss is a sixteenth with a kick or a snare where no riff note starts, or a riff note that starts with "
           "neither; a bar where no riff note starts has none.")
-THE_PHRASE = "The phrase is the sequence of beats with the fewest misses, a change of pattern counting as 3."
+BY_MISSES = "`--follow` picks by misses unless `--follow-kick` is given without `--follow-hands`."
+UNEDITED = ("Without `--follow-kick` no bar is edited to fit: the listing gives the misses, the changes of pattern and how many of "
+            "the pool's patterns are a beat at the riff's tempo, or at their own.")
+THE_PHRASE = "The phrase is then the sequence of beats with the fewest misses, a change of pattern counting as 3."
 A_STROKE = ("A kick or a snare counts on the sixteenth nearest its start, so one played just ahead of a bar line counts in "
             "the bar after it, not its own; a sidestick counts as a snare.")
 A_FILE = ("A file's riff runs from bar 1 to the bar its last note starts in, or to the next bar where that start rounds "

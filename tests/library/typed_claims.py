@@ -26,9 +26,11 @@ STILL = "With `--fills`, every fourth bar is still the fill nearest the groove b
 FILLS = ("A fill plays as it is, and so does a stroke played onto its downbeat; a stroke a fill plays onto the next "
          "downbeat stays too, typed or not.")
 LISTING = "The listing adds the strokes added and left out, and the changes of pattern."
-MOVED = ("Timing moves up to 5 ticks and velocity up to 6, and each note ends by the next note of its pitch, so a "
-         "reader pairs every note-off with its own note.")
-JOINS = "With `--rhythm`, `--crash` and `--level` work on the bars before the typed kick and snare are played."
+MOVED = ("Timing moves up to 5 ticks and velocity up to 6 (a soft kick under `--follow-kick` and a soft snare under "
+         "`--follow-hands` by more), and each note ends by the next note of its pitch, so a reader pairs every note-off with its "
+         "own note.")
+JOINS = ("With `--rhythm` and with `--follow-kick`, `--level` works on the bars before the kick and snare are played over "
+         "them, and so does `--crash` with `--rhythm`.")
 SENTENCES = (EXACT, SIDESTICK, COUNTED, ADDED, REST, STILL, FILLS, LISTING, MOVED, JOINS)
 CHANGE = ("`generate --rhythm` plays the typed kick and snare exactly in every groove bar, over the picked bars' hands, "
           "toms and other drums, with no sidestick where a snare lane is typed; its listing gives the strokes added and "

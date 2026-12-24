@@ -49,11 +49,12 @@ def library(folder):
 
 
 def track(spans, pitch=40, meta=()):
-    """A track of ``(step, steps)`` notes, after ``(tick, message)`` metas."""
+    """A track of ``(step, steps)`` notes, or ``(step, steps, pitch, velocity)``, after ``(tick, message)`` metas."""
     timed = [(tick, 0, message) for tick, message in meta]
-    for start, length in spans:
-        timed.append((start * STEP, 2, Message("note_on", note=pitch, velocity=90)))
-        timed.append(((start + length) * STEP, 1, Message("note_off", note=pitch, velocity=0)))
+    for start, length, *how in spans:
+        note, velocity = how or (pitch, 90)
+        timed.append((round(start * STEP), 2, Message("note_on", note=note, velocity=velocity)))
+        timed.append((round((start + length) * STEP), 1, Message("note_off", note=note, velocity=0)))
     out, last = MidiTrack(), 0
     for tick, _, message in sorted(timed, key=lambda t: t[:2]):
         out.append(message.copy(time=tick - last))

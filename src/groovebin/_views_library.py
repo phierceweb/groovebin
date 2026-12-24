@@ -6,9 +6,11 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ._given import given, shell_word
+from .library.generate import Phrase
 from .library.groove import VOICES
 from .library.groove_text import rhythm_text
 from .library.riff import Fit
+from .library.riff_kick import RiffKick
 from .library.search import MAX_QUERY_BARS
 from .library.show import not_parsed
 
@@ -62,8 +64,8 @@ def found(rows: list[dict], limit: int | None, *, distinct: int = 0) -> list[str
 
 
 def picked(pool, ph, *, typed: Sequence[int] = ()) -> list[str]:
-    """The pool, the seed and every pick; with ``typed``, the voices of a typed rhythm, the strokes the phrase's groove
-    bars took and lost to play it."""
+    """The pool, the seed and every pick, with the strokes a bar took and lost to a kick and snare played over it; with
+    ``typed``, the voices of a typed rhythm, those of the whole phrase."""
     fills = f", {len(pool.fills)} fill bar(s)" if pool.fills else ""
     left = f"; {pool.left_out} pattern(s) with a bar in another meter left out" if pool.left_out else ""
     lines = [f"pool: {len(pool.bars)} beat bar(s) from {len(pool.patterns)} pattern(s){fills}{left}",
@@ -78,7 +80,7 @@ def picked(pool, ph, *, typed: Sequence[int] = ()) -> list[str]:
         line = f"  bar {k:<3d} {'fill' if p.fill else 'beat'} {p.bar.id} bar {p.bar.index + 1} of {p.bar.count}"
         if p.fill:
             line += f", replaces {p.replaces.id} bar {p.replaces.index + 1}, {p.distance} onset step(s) from it"
-        elif typed and any(ph.played[k - 1]):
+        elif ph.played and any(ph.played[k - 1]):
             line += f", {ph.played[k - 1].added} added, {ph.played[k - 1].left_out} left out"
         lines.append(line)
     if ph.level is not None:
@@ -93,9 +95,27 @@ def picked(pool, ph, *, typed: Sequence[int] = ()) -> list[str]:
 
 def followed(name: str, fit: Fit) -> list[str]:
     """How the phrase sits with the riff ``name``, and how many of the pool's patterns are a beat at its tempo."""
-    at = "their own tempo" if fit.bpm is None else f"{fit.bpm:g} bpm"
     return [f"follows {name}: {fit.bars} bar(s), {fit.misses} miss(es), {fit.changes} change(s) of pattern",
-            f"  {fit.beats} of {fit.patterns} pattern(s) are a beat at {at}"]
+            _beats(fit)]
+
+
+def _beats(found: Fit | RiffKick) -> str:
+    at = "their own tempo" if found.bpm is None else f"{found.bpm:g} bpm"
+    return f"  {found.beats} of {found.patterns} pattern(s) are a beat at {at}"
+
+
+def kicked(name: str, tracks: int, ph: Phrase, kick: RiffKick, *, beats: bool) -> list[str]:
+    """Where the kick written on the riff ``name``, read from ``tracks`` tracks, is from, what the phrase's bars took and
+    lost to it and the snare, and the cymbals left out where there are any. ``beats``: more than one can be picked."""
+    none = "no beat has its snare on 2 and 4 alone"
+    if kick.asked or kick.filled:
+        source = f"{kick.asked} from the riff, " + (f"{kick.filled} from the kick of {kick.beat.id}" if kick.beat else none)
+    else:
+        source = f"the picked {"beats'" if beats else "beat's"} own, the riff asks for none" + ("" if kick.beat else f" and {none}")
+    cymbals = f"; {kick.cymbals_left_out} cymbal(s) left out" if kick.cymbals_left_out else ""
+    return [f"follows {name}: {len(ph.picks)} bar(s), {kick.strums} strum(s) on {tracks} track(s)",
+            f"  kick: {source}; a snare on 2 and 4; {sum(b.added for b in ph.played)} stroke(s) added, "
+            f"{sum(b.left_out for b in ph.played)} left out{cymbals}", _beats(kick)]
 
 
 def anchored(name: str, bars, meters) -> list[str]:

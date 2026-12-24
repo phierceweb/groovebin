@@ -38,8 +38,8 @@ def world(root, brk):
     """The files and texts the cases take: each path's name holds ``é`` then ``brk``, the library's pattern sits in a
     category folder whose name, longer than ``search``'s column, holds ``brk`` before the column ends, beside a file
     that does not parse, the texts ``x`` and ``inner`` hold ``brk`` and ``space`` holds it where it is a space, which a
-    number can carry; the reference drums skip a time signature, ``csv`` is not a MidiDb.csv and ``empty`` holds no
-    note."""
+    number can carry; the reference drums skip a time signature, ``csv`` is not a MidiDb.csv, ``empty`` holds no
+    note and ``waltz`` is in 3/4."""
     root.mkdir()
     n = SimpleNamespace(**{k: root / f"{k}é{brk}.mid" for k in ("f", "r", "b", "o", "kept", "missing")})
     n.lib, n.db, n.db2, n.x = root / f"libé{brk}", root / f"dbé{brk}.sqlite", root / f"newé{brk}.sqlite", f"x{brk}"
@@ -49,7 +49,8 @@ def world(root, brk):
     notes = tuple(Note(t * 960, 960, 1, p, 90) for t, p in enumerate((33, 36, 40, 43, 45, 40, 36, 33)))
     n.b.write_bytes(write(Song(960, 0, (Part(960, notes),))))
     n.kept.write_bytes(n.b.read_bytes())
-    n.csv, n.empty = root / f"Midié{brk}Db.csv", root / f"emptyé{brk}.mid"
+    n.csv, n.empty, n.waltz = root / f"Midié{brk}Db.csv", root / f"emptyé{brk}.mid", root / f"waltzé{brk}.mid"
+    drums(n.waltz, meter=Event(0, b"\xff\x58\x04\x03\x02\x18\x08"))
     n.csv.write_text("a,b\n1,2\n")
     n.empty.write_bytes(write(Song(960, 0, (Part(960, ()),))))
     (n.lib / f"Rocké{brk} and roll grooves").mkdir(parents=True)
@@ -67,6 +68,9 @@ CASES = {
     "index": lambda n: ["index", n.lib, "--map", "gm", "--db", n.db2],
     "generate": lambda n: ["generate", "--db", n.db, "--meter", "4/4", "--bars", "1", "--seed", "1", "-o", n.o],
     "generate --follow": lambda n: ["generate", "--follow", n.r, "--db", n.db, "--seed", "1", "-o", n.o],
+    "generate --follow-kick": lambda n: ["generate", "--follow", n.r, "--follow-kick", "--db", n.db, "--seed", "1", "-o", n.o],
+    "generate --follow-hands": lambda n: ["generate", "--follow", n.r, "--follow-kick", "--follow-hands", "--db", n.db,
+                                          "--seed", "1", "-o", n.o],
     "anchors": lambda n: ["anchors", n.r, "--map", "gm"],
     "tempo": lambda n: ["tempo", n.f],
     "tempo --set": lambda n: ["tempo", n.f, "--set", "100@1", "-o", n.o],
@@ -110,6 +114,7 @@ CASES = {
     "refused: generate --follow-track": lambda n: ["generate", "--follow", n.r, "--follow-track", "9", "-o", n.o],
     "refused: generate --follow with no notes": lambda n: ["generate", "--follow", n.empty, "-o", n.o],
     "refused: generate --follow a missing file": lambda n: ["generate", "--follow", n.missing, "-o", n.o],
+    "refused: generate --follow-kick in 3/4": lambda n: ["generate", "--follow", n.waltz, "--follow-kick", "-o", n.o],
     "refused: generate --follow a lane": lambda n: ["generate", "--follow", n.inner, "--meter", "4/4", "-o", n.o],
     "refused: --roots-from with no notes": lambda n: ["bass", "--drums", n.r, "--drum-map", "gm", "--roots-from",
                                                       n.empty, "-o", n.o],
@@ -130,6 +135,7 @@ NAMED = {   # a refusal that names a file from the command line by the name stdo
     "refused: anchors --track": lambda n: n.r.name, "refused: roots --track": lambda n: n.b.name,
     "refused: bass --drum-track": lambda n: n.r.name, "refused: generate --follow-track": lambda n: n.r.name,
     "refused: generate --follow with no notes": lambda n: n.empty.name,
+    "refused: generate --follow-kick in 3/4": lambda n: n.waltz.name,
 }
 
 
@@ -145,9 +151,7 @@ def outcome(capsys, root, brk, case):
     """The case's exit status, stdout and stderr, the file name ``NAMED`` gives, its arguments as typed, every name the
     index it reads holds, and the positions of the arguments that are paths."""
     n, names = world(root, brk), set()
-    if case in ("index", "search", "search --failed", "show", "generate", "generate --follow",
-                "refused: --like with no map", "refused: show",
-                "refused: --like a missing file"):
+    if case.startswith(("index", "search", "show", "generate", "refused: --like", "refused: show")):
         assert run(capsys, "index", typed(n.lib), "--map", "gm", "--db", typed(n.db))[0] == 0
         with sqlite3.connect(n.db) as con:
             n.id = con.execute("SELECT id FROM beats WHERE error IS NULL").fetchone()[0]

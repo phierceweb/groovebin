@@ -1,7 +1,8 @@
-"""A drum phrase picked bar by bar from real library bars: a picker, not a model. After the first bar, each
-pick by default has the kick and snare onsets nearest those of the bar after the previous pick in its own pattern (a
-pattern's last bar is followed by its first). With fills, a fill bar stands in for every fourth bar and the
-chain carries on from the groove bar it replaces. Fill rows give only their fill bar, to the fill pool."""
+"""A drum phrase picked bar by bar from real library bars, a typed or written kick and snare played over them where one
+is given: a picker, not a model. After the first bar, each pick by default has the kick and snare onsets nearest those
+of the bar after the previous pick in its own pattern (a pattern's last bar is followed by its first). With fills, a
+fill bar stands in for every fourth bar and the chain carries on from the groove bar it replaces. Fill rows give only
+their fill bar, to the fill pool."""
 
 from __future__ import annotations
 

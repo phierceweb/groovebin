@@ -7,7 +7,7 @@ from functools import partial
 from itertools import product
 
 from doc_sentences import holds, section
-from riff_claims import (A_BEAT, A_FILE, A_MISS, CHANGE, IN_ORDER, THE_PHRASE, TWO_FOUR, TWO_FOUR_CHANGE, TWO_FOUR_DOC, WHOLE, KIT, MOST, MOST_KEEPING, STEPS, a_beat, at_most, backbeat,
+from riff_claims import (A_BEAT, A_FILE, A_MISS, BY_MISSES, CHANGE, IN_ORDER, THE_PHRASE, TWO_FOUR, TWO_FOUR_CHANGE, TWO_FOUR_DOC, WHOLE, KIT, MOST, MOST_KEEPING, STEPS, a_beat, at_most, backbeat,
                          in_order, is_whole_beat, keeps_time, riff_onsets, said, score, struck)
 
 from groovebin.events import Note
@@ -229,7 +229,7 @@ def test_no_sequence_of_beats_costs_less_than_the_picks():
         seen["a stroke onto a line"] += any(b.carried for b in got)
         seen["no miss"] += best == 0
     assert min(seen.values()) >= 20, seen
-    assert said(A_MISS, THE_PHRASE)
+    assert said(BY_MISSES, A_MISS, THE_PHRASE)
 
 
 def test_a_files_riff_ends_in_the_bar_its_last_note_starts_in_or_the_next_where_the_start_rounds_onto_the_line():
