@@ -16,6 +16,7 @@ from pw_foundation.log import get_logger, setup_logging
 from pw_foundation.utils.io import atomic_write_bytes
 
 from . import _views
+from ._commands_arrange import cmd_arrange
 from ._commands_library import cmd_anchors, cmd_generate, cmd_index, cmd_search, cmd_show
 from ._commands_bass import cmd_analyze, cmd_bass, cmd_roots
 from ._commands_timing import cmd_key, cmd_tempo
@@ -140,7 +141,8 @@ def cmd_feel(args: argparse.Namespace) -> int:
 
 COMMANDS = {"remap": cmd_remap, "notes": cmd_notes, "diff": cmd_diff, "index": cmd_index, "search": cmd_search,
             "show": cmd_show, "generate": cmd_generate, "transform": cmd_transform, "feel": cmd_feel, "roots": cmd_roots,
-            "analyze": cmd_analyze, "bass": cmd_bass, "tempo": cmd_tempo, "key": cmd_key, "anchors": cmd_anchors}
+            "analyze": cmd_analyze, "bass": cmd_bass, "tempo": cmd_tempo, "key": cmd_key, "anchors": cmd_anchors,
+            "arrange": cmd_arrange}
 _TROUBLE = {"diff": 2}
 
 

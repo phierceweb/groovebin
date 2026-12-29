@@ -70,10 +70,10 @@ def test_follow_moves_only_the_selection_and_never_a_keyswitch(tmp_path, capsys)
 
 
 def test_with_a_bass_map_a_note_pushed_below_its_range_folds_back_up(tmp_path, capsys):
-    src, out = song_file(tmp_path, n(0, 23)), tmp_path / "out.mid"
+    src, out = song_file(tmp_path, n(0, 35)), tmp_path / "out.mid"
     rc, text, err = run(capsys, "transform", src, "-o", out, "--map", "ezbass", "--chords", "Bb", "--preset", "follow=Gm")
     assert (rc, err) == (0, ""), err
-    assert pitches(out) == [32] and "1 note(s) moved an octave to stay inside ezbass's range" in text
+    assert pitches(out) == [44] and "1 note(s) moved an octave to stay inside ezbass's range" in text
 
 
 @pytest.mark.parametrize(("argv", "message"), [

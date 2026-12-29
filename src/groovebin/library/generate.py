@@ -185,7 +185,7 @@ def humanise(notes: Iterable[Note], rng: random.Random, end: int, *, timing: int
                     velocity=min(max(n.velocity + rng.randint(-velocity, velocity), 1), 127)) for n in notes]
 
 
-def _ended(notes: list[Note]) -> list[Note]:
+def ended(notes: list[Note]) -> list[Note]:
     """Each note ending by the next start of its channel and pitch, so a reader pairs every note-off with its own."""
     order: dict[tuple[int, int], list[int]] = {}
     for i, n in enumerate(notes):
@@ -208,7 +208,7 @@ def phrase(pool: Pool, *, bars: int, seed: int, fills: bool = False, map_name: s
     pitch or dropped, per ``unmapped``. With ``level`` the bars are `levelled` first, and with ``crash`` each fill is
     followed by one (`crashed`). With ``rhythm`` and ``voices``, as `groove_text.parse_rhythm` gives them, the groove
     bars then play the lanes typed as `played.play` writes them, each stroke it adds humanised in turn. Every note ends
-    by the next of its pitch (`_ended`). The same pool, seed and options give the same phrase; ``level`` leaves the
+    by the next of its pitch (`ended`). The same pool, seed and options give the same phrase; ``level`` leaves the
     picks and the timing as they are."""
     check_unmapped(unmapped)
     if seed < 0:
@@ -244,7 +244,7 @@ def phrase(pool: Pool, *, bars: int, seed: int, fills: bool = False, map_name: s
         notes += humanise(strokes, rng, bars * span)
     tempo = picks[0].bar.tempo
     usable = tempo is not None and math.isfinite(tempo) and 60_000_000 / 0xFFFFFF < tempo <= 60_000_000
-    return Phrase(seed, pool.sig, tuple(picks), tuple(_ended(notes)), dict(sorted((+missing).items())),
+    return Phrase(seed, pool.sig, tuple(picks), tuple(ended(notes)), dict(sorted((+missing).items())),
                   cast(float, tempo) if usable else DEFAULT_BPM, target_map, unmapped, added, target, played)
 
 

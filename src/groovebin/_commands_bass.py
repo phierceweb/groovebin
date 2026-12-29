@@ -14,14 +14,15 @@ from pw_foundation.utils.io import atomic_write_bytes
 from . import _views, _views_bass
 from ._files import read_song, refuse_overwrite, track_indices
 from ._given import given
-from .harmony import chart, chart_spans, chart_text, note_number, root_notes, roots, scale_name, scale_of
-from .library.bass_drums import bass_by_rules, bass_from_library, refuse_keyswitch_register
+from .harmony import chart, chart_spans, chart_text, note_number, parse_key, root_notes, roots, scale_name, scale_of
+from .library.bass_drums import bass_by_rules, bass_from_library, bass_register, refuse_keyswitch_register
 from .library.bass_rules import MIN_PPQ, TooFewTicks
+from .library.bass_toms import follow_toms
 from .library.bassline import analyze
 from .maps import note_map
 from .events import Event
 from .midi import write
-from .song import KEY_SIGNATURE, Part, Song, meter_map, rescale, skipped_meters
+from .song import KEY_SIGNATURE, Part, Song, meter_map, rescale, skipped_meters, tempo_map
 
 CONDUCTOR = (0x51, 0x58)
 ROOT_TITLE = b"Roots"
@@ -141,6 +142,9 @@ def cmd_bass(args: argparse.Namespace) -> int:
         raise InvalidInputError("--mute and --on kick,snare do not go together")
     if args.mute and not args.library and (kit is None or kit.find("keyswitch repeat loud mute") is None):
         raise InvalidInputError("--mute needs --map ezbass: the mute is its keyswitch")
+    if args.key is not None and args.follow_toms is None:
+        raise InvalidInputError("--key is the scale --follow-toms runs down: give --follow-toms too")
+    key = None if args.key is None else parse_key(args.key)
     drum_song, name = read_song(args.drums), given(Path(args.drums).name)
     drum_notes = [n for i in track_indices(drum_song, args.drum_track, name) for n in drum_song.tracks[i].notes]
     if not drum_notes:
@@ -149,13 +153,14 @@ def cmd_bass(args: argparse.Namespace) -> int:
     bars = meters.bar_of(max(n.tick for n in drum_notes))
     spans, found, chart_bars = _chord_spans(args, meters, bars, drum_song.ppq, name)
     seed = args.seed if args.seed is not None else secrets.randbelow(2**32)
-    register = (note_number(args.low), note_number(args.high))
+    register = (None if args.low is None else note_number(args.low), None if args.high is None else note_number(args.high))
     if kit is not None:
-        refuse_keyswitch_register(register, kit)
+        refuse_keyswitch_register(bass_register(register, kit), kit)
     if args.library:
-        if args.mute or args.approach is not None or args.on != "kick" or args.root_only or args.push:
+        if (args.mute or args.approach is not None or args.on != "kick" or args.root_only or args.push
+                or args.follow_toms is not None):
             raise InvalidInputError("--library picks real bars, which bring their own approaches and articulations: "
-                                    "drop --mute, --approach, --on, --root-only and --push")
+                                    "drop --mute, --approach, --on, --root-only, --push and --follow-toms")
         got = bass_from_library(drum_notes, drum_map=args.drum_map, meters=meters, spans=spans, db=args.library,
                                 seed=seed, register=register, role=args.role, tempo=args.tempo, bass_map=kit)
         notes, events = got.notes, got.events
@@ -170,7 +175,13 @@ def cmd_bass(args: argparse.Namespace) -> int:
                                  root_only=args.root_only, push=args.push)
         except TooFewTicks as e:
             raise _coarse(name, drum_song.ppq) from e
-        notes, events, head = line.notes, (), [_views_bass.written(name, bars, line)]
+        followed = []
+        if args.follow_toms is not None:
+            line, runs = follow_toms(line, drum_notes, drum_map=args.drum_map, meters=meters, tempos=tempo_map(drum_song),
+                                     spans=spans, chart=chart_bars, which=args.follow_toms, key=key,
+                                     register=register, snares=args.on == "kick,snare", bass_map=kit)
+            followed = _views_bass.followed(runs)
+        notes, events, head = line.notes, (), [_views_bass.written(name, bars, line), *followed]
     conductor = tuple(e for t in drum_song.tracks for e in t.events if e.meta_type in CONDUCTOR)
     title = b"Bass"
     bass = Part(drum_song.ppq, notes, (Event(0, bytes([0xFF, 0x03, len(title)]) + title), *events), end=spans[-1].end)

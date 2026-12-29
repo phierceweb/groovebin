@@ -106,9 +106,9 @@ def test_bass_false_with_no_chords_reads_the_chords_from_the_notes():
 
 
 def test_a_drum_map_holds_no_pitch():
-    """12 is an EZbass keyswitch, which the bass map holds."""
-    s = lone(Note(0, PPQ, 10, 12, 80), Note(PPQ, PPQ, 10, 36, 80))
+    """28 is an EZbass keyswitch, which the bass map holds."""
+    s = lone(Note(0, PPQ, 10, 28, 80), Note(PPQ, PPQ, 10, 36, 80))
     moved = {name: [n.pitch for n in transform_song(s, parse_steps([("op", "add:pitch=1")], ppq=PPQ), tracks=[0],
                                                     bass_map=note_map(name)).song.tracks[0].notes]
              for name in ("gm", "ezbass")}
-    assert moved == {"gm": [13, 37], "ezbass": [12, 37]}
+    assert moved == {"gm": [29, 37], "ezbass": [28, 37]}

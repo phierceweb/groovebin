@@ -134,7 +134,7 @@ def pushed(tmp_path_factory):
     return {(names[b.id], b.index): b for b in load_bass_bars(root / "bass.sqlite", sig=(4, 4))}
 
 
-def laid(bars, register=(28, 50), chords="Am"):
+def laid(bars, register=(40, 62), chords="Am"):
     notes, _events = lay([BassPick(b, 0) for b in bars], chart_spans(chart(chords), FOUR, len(bars)), FOUR, PPQ,
                          register, "ezbass")
     return [(n.tick, n.pitch, n.length) for n in notes]

@@ -5,16 +5,21 @@ from functools import partial
 
 from groovebin.events import Event, Note
 from groovebin.harmony import chart, chart_spans, parse_key
-from groovebin.library.bass_drums import bass_by_rules
+from groovebin.library.arrange.arrange import arrange, arranged_song
+from groovebin.library.arrange.sections import parse_sections
+from groovebin.library.arrange.source import file_beat
+from groovebin.library.bass_drums import bass_by_rules, bass_register
 from groovebin.library.bass_rules import bass_line
+from groovebin.library.bass_toms import follow_toms, tom_fills
 from groovebin.library.beat import beats, fits_tempo, is_beat
 from groovebin.library.generate import Bar, Phrase, Pool, phrase
 from groovebin.library.riff import Fit, beats_or_refuse, fit, laid, parse_lane, pick_riff, riff_bars, sixteenth, tempo_tie
 from groovebin.library.riff_kick import RiffKick, Strum, firmed, kick_phrase, riff_kicks, riff_strums
+from groovebin.maps import note_map
 from groovebin import transforms
 from groovebin.compare import Changed, Difference, TrackDifference, compare
 from groovebin.song import Part, Song
-from groovebin.timing import MeterMap
+from groovebin.timing import MeterMap, TempoMap
 from groovebin.transforms import (Operation, apply, apply_all, apply_steps, parse_steps, refuse_follow_order, retimed,
                                   run, transform_song)
 
@@ -61,6 +66,33 @@ def test_a_bassline_takes_the_spans_of_a_chart_with_rests() -> None:
     by_rules = bass_by_rules(drums, drum_map="gm", meters=FOUR, chart=chart("| Am - | F |", rests=True), seed=1,
                              snares=True)
     assert by_rules.notes and by_rules.approaches == 0
+
+
+def test_a_run_is_laid_over_a_line_with_the_spans_and_the_chart_it_was_written_for() -> None:
+    drums = [Note(0, 60, 10, 36, 100), *(Note(s * 120, 60, 10, p, 100) for s, p in ((8, 48), (10, 48), (12, 45), (14, 41))), Note(1920, 60, 10, 36, 100)]
+    bars, tempos = chart("| Am | F |"), TempoMap(((0, 500000),))
+    spans = chart_spans(bars, FOUR, 2)
+    line = bass_by_rules(drums, drum_map="gm", meters=FOUR, chart=bars, seed=1, approach=0)
+    new, runs = follow_toms(line, drums, drum_map="gm", meters=FOUR, tempos=tempos, spans=spans, chart=bars)
+    assert (runs.runs, runs.left, str(runs.key)) == (((1, 4),), (), "A minor") and len(new.notes) == len(line.notes) + 4
+    assert [f.bar for f in tom_fills(drums, drum_map="gm", meters=FOUR, tempos=tempos)] == [1]
+    for which in (1, "large"):
+        assert follow_toms(line, drums, drum_map="gm", meters=FOUR, tempos=tempos, spans=spans, which=which, key=parse_key("A minor"))[1].fills == 1
+
+
+def test_a_line_and_its_runs_take_a_bass_map_and_a_register_with_either_end_left_out() -> None:
+    drums, bars, ezbass = [Note(0, 60, 10, 36, 100)], chart("| Am |"), note_map("ezbass")
+    spans = chart_spans(bars, FOUR, 1)
+    for register in ((None, None), (45, None), (None, 60), bass_register((None, None), ezbass)):
+        line = bass_by_rules(drums, drum_map="gm", meters=FOUR, chart=bars, seed=1, register=register, bass_map=ezbass)
+        assert follow_toms(line, drums, drum_map="gm", meters=FOUR, tempos=TempoMap(()), spans=spans, register=register,
+                           bass_map=ezbass)[0].notes == line.notes
+
+
+def test_a_song_is_arranged_from_a_file_s_part_with_no_index() -> None:
+    drums = [Note(s * 120, 60, 10, p, 100) for s, p in ((0, 36), (0, 42), (4, 38), (4, 42), (8, 36), (8, 42), (12, 38), (12, 42))]
+    found = arrange(file_beat(Song(PPQ, 0, [Part(PPQ, drums)]), "gm", "beat"), parse_sections("verse 2 | chorus 2"), seed=1)
+    assert [p.section.name for p in found.places] == ["verse", "chorus"] and arranged_song(found).tracks[1].notes
 
 
 def pattern(key: str, kicks: tuple[int, ...], snares: tuple[int, ...]) -> tuple[Bar, ...]:

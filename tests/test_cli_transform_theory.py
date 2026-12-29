@@ -117,12 +117,12 @@ def test_scale_quantize_with_its_own_key_needs_no_other(tmp_path, capsys):
 
 
 def test_a_bass_map_refuses_a_step_that_lands_a_note_on_a_keyswitch(tmp_path, capsys):
-    src = song_file(tmp_path / "in.mid", (21, 40))
+    src = song_file(tmp_path / "in.mid", (33, 40))
     rc, _out, err = run(capsys, "transform", src, "-o", tmp_path / "a.mid", "--preset", "diatonic=-2", "--key", "C",
                         "--map", "ezbass")
-    assert rc == 1 and "note 21 would move to 17, an ezbass keyswitch" in err
+    assert rc == 1 and "note 33 would move to 29, an ezbass keyswitch" in err
     rc, _out, err = run(capsys, "transform", src, "-o", tmp_path / "b.mid", "--op", "add:pitch=-3", "--map", "ezbass")
-    assert rc == 1 and "note 21 would move to 18, an ezbass keyswitch" in err
+    assert rc == 1 and "note 33 would move to 30, an ezbass keyswitch" in err
 
 
 def test_a_keyswitch_keeps_its_pitch_but_moves_in_time_with_its_pass(tmp_path, capsys):

@@ -51,9 +51,9 @@ def test_a_chart_with_no_change_has_no_change_to_score():
 
 
 def test_keyswitches_are_counted_not_played():
-    line = BASS + [Note(3360, 5, 1, 16, 100)]
+    line = BASS + [Note(3360, 5, 1, 16, 100), Note(3400, 5, 1, 28, 100)]
     report = analyze(line, FOUR, 2, bass_map="ezbass")
-    assert report.notes == 8 and report.keyswitches == {"keyswitch repeat ghost": 1}
+    assert report.notes == 8 and report.keyswitches == {"keyswitch ghost mark": 1, "keyswitch repeat ghost": 1}
 
 
 def test_a_drum_map_is_needed_for_drums_and_a_bass_map_for_keyswitches():

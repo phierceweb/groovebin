@@ -1,6 +1,7 @@
 """The EZbass map: a bass map is a note map with a playable range, keyswitches and controllers."""
 
 import json
+from importlib import resources
 from typing import cast
 
 import pytest
@@ -11,7 +12,9 @@ from groovebin.maps import ALL_NAMES, BASS_NAMES, NAMES, drum_map, maps, note_ma
 from groovebin.midi import write
 from groovebin.song import Part, Song
 
-KEYSWITCHES = range(9, 21)
+LAYOUT = range(21, 33)      # the key switches of the vendor's layout
+MARKS = (15, 16, 17, 19)    # keys below them that EZbass's own grooves hold
+KEYSWITCHES = (*MARKS, *LAYOUT)
 
 
 def test_names_holds_the_drum_maps_and_all_names_adds_the_bass_map():
@@ -23,29 +26,49 @@ def test_names_holds_the_drum_maps_and_all_names_adds_the_bass_map():
 
 def test_the_bass_map_has_a_range_keyswitches_and_controllers():
     m = note_map("ezbass")
-    assert (m.kind, m.range) == ("bass", (21, 64))
+    assert (m.kind, m.range) == ("bass", (33, 76))
     assert dict(m.controllers) == {1: "vibrato", 64: "sustain", 67: "damping"}
     assert sorted(m.notes) == list(KEYSWITCHES)
     assert all(m.term(n).startswith("keyswitch ") for n in KEYSWITCHES)
-    assert m.family("keyswitch") == tuple(KEYSWITCHES)
+    assert m.family("keyswitch") == KEYSWITCHES
 
 
-@pytest.mark.parametrize(("term", "note"), [("keyswitch repeat loud mute", 15), ("keyswitch repeat ghost", 16),
-                                            ("keyswitch slide down", 17), ("keyswitch slide up", 19),
-                                            ("keyswitch legato", 20), ("keyswitch polyphony", 9)])
+@pytest.mark.parametrize(("term", "note"), [
+    ("keyswitch polyphony", 21), ("keyswitch harmonic", 22), ("keyswitch slap", 23), ("keyswitch mute", 24),
+    ("keyswitch down stroke", 25), ("keyswitch repeat", 26), ("keyswitch repeat loud mute", 27),
+    ("keyswitch repeat ghost", 28), ("keyswitch slide down", 29), ("keyswitch slide", 30), ("keyswitch slide up", 31),
+    ("keyswitch legato", 32), ("keyswitch loud mute mark", 15), ("keyswitch ghost mark", 16),
+    ("keyswitch slide down mark", 17), ("keyswitch slide up mark", 19)])
 def test_keyswitches_by_term(term, note):
     assert note_map("ezbass").find(term) == note
 
 
 def test_a_keyswitch_is_named_from_the_vendors_layout_and_a_played_note_is_not_a_stroke():
-    assert stroke("ezbass", 16) == "Ghost Note (press). Repeat the last played note as a ghost note."
+    assert stroke("ezbass", 28) == "Ghost Note (press). Repeat the last played note as a ghost note."
+    assert [stroke("ezbass", n) for n in MARKS] == [
+        "Loud Mute, marked on the note that starts with it.", "Ghost Note, marked on the note that starts with it.",
+        "Slide Down, marked between a note and the one a semitone below it.",
+        "Slide Up, marked between a note and the one a semitone above it."]
     assert stroke("ezbass", 40) is None
+
+
+def test_each_key_of_the_layout_has_the_vendors_name_for_it():
+    assert [cast(str, stroke("ezbass", n)).split(".")[0] for n in LAYOUT] == [
+        "Polyphony (hold)", "Harmonic (hold)", "Slap/Pop (hold)", "Left- or Right-Hand Mute (hold)", "Middle Finger/Down Stroke",
+        "Repeater (press)", "Loud Mute (press)", "Ghost Note (press)", "Slide Down (press)", "Slide (press and hold)",
+        "Slide Up (press)", "Legato (hold)"]
+
+
+def test_the_layouts_keys_are_named_with_c3_as_60():
+    names = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+    data = json.loads((resources.files("groovebin") / "data" / "maps" / "ezbass.json").read_text())["notes"]
+    assert {int(n): row["key"] for n, row in data.items() if "key" in row} == {n: f"{names[n % 12]}{n // 12 - 2}" for n in LAYOUT}
 
 
 def test_playable_is_the_range_and_a_keyswitch_is_not():
     m = note_map("ezbass")
-    assert [m.playable(p) for p in (20, 21, 64, 65)] == [False, True, True, False]
-    assert m.is_keyswitch(15) and not m.is_keyswitch(21) and not note_map("gm").is_keyswitch(36)
+    assert [m.playable(p) for p in (32, 33, 76, 77)] == [False, True, True, False]
+    assert m.is_keyswitch(15) and m.is_keyswitch(32) and not m.is_keyswitch(33) and not note_map("gm").is_keyswitch(36)
 
 
 def test_a_drum_map_has_no_range():
@@ -79,7 +102,7 @@ def run(capsys, *argv):
 
 
 def bass_file(path):
-    notes = (Note(0, 400, 1, 16, 90), Note(0, 400, 1, 40, 90), Note(480, 400, 1, 47, 80))
+    notes = (Note(0, 400, 1, 28, 90), Note(0, 400, 1, 40, 90), Note(480, 400, 1, 47, 80))
     path.write_bytes(write(Song(960, 0, (Part(960, notes),))))
     return path
 
@@ -119,7 +142,7 @@ def test_a_bass_library_keeps_its_map_records_no_feel_and_shows_a_piano_roll(tmp
 
 def test_an_unnamed_bass_note_translates_to_itself_where_the_other_map_plays_it_and_a_keyswitch_by_its_term():
     bass = note_map("ezbass")
-    assert [translate(p, "ezbass", "ezbass") for p in (21, 40, 64)] == [21, 40, 64]
-    assert translate(65, "ezbass", "ezbass") is None and translate(40, "ezbass", "gm") is None
+    assert [translate(p, "ezbass", "ezbass") for p in (33, 40, 76)] == [33, 40, 76]
+    assert translate(77, "ezbass", "ezbass") is None and translate(40, "ezbass", "gm") is None
     switches = [n for n in range(128) if bass.is_keyswitch(n)]
     assert switches and all(translate(k, "ezbass", "ezbass") == bass.find(cast(str, bass.term(k))) for k in switches)

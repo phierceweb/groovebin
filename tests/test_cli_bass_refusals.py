@@ -34,6 +34,7 @@ def test_a_drum_file_under_8_ticks_a_quarter_note_is_refused_by_name_and_a_roots
     (("--chords", "", "--roots-from", "x.mid"), "--chords or --roots-from, not both"),
     (("--chords", "Am", "--map", "gm"), "gm is a drum map"),
     (("--chords", "Am", "--map", "ezbass", "--low", "E0", "--high", "E1"), "ezbass's keyswitches"),
+    (("--chords", "Am", "--map", "ezbass", "--low", "E1"), "a register from note 28 reaches ezbass's keyswitches (15-32)"),
     (("--chords", "Am", "--map", "ezbass", "--mute", "--on", "kick,snare"),
      "groovebin: --mute and --on kick,snare do not go together\n"),
     (("--chords", "| Am | F |", "--push", "--approach", "50"), "approach notes are not written"),
@@ -119,7 +120,8 @@ def test_a_chart_with_no_chord_over_the_drums_is_refused_by_name(tmp_path, capsy
 
 
 REGISTER_ROW = ("| `--low NOTE`, `--high NOTE` | the register, 12 notes or more, as note names with C4 = 60 (default E1 "
-                "to D3); with a bass map it starts above the map's keyswitches |")
+                "to D3, and E1 to G3 in a run of `--follow-toms`; an octave up in EZbass's map); with a bass map it starts "
+                "above the map's keyswitches |")
 REGISTER_CHANGE = ("`bass`, `library.bass_rules.bass_line` and `library.bass_picker.lay` refuse a register of fewer "
                    "than 12 notes, or upside down, saying \"a register holds 12 notes or more\", in place of \"a "
                    "register spans at least an octave\".")
@@ -131,13 +133,16 @@ REGISTER_CHANGE = ("`bass`, `library.bass_rules.bass_line` and `library.bass_pic
     (("--low", "E2", "--high", "D3"), "a register of 40-50: a register holds 12 notes or more"),
     (("--low", "E3", "--high", "E2"), "a register of 52-40 is upside down: its low note is above its high note"),
     (("--high", "E2", "--low", "E3"), "a register of 52-40 is upside down: its low note is above its high note"),
-    (("--low", "E4"), "a register of 64-50 is upside down: its low note is above its high note"),
-    (("--high", "C1"), "a register of 28-24 is upside down: its low note is above its high note"),
-], ids=["12 notes", "11 notes", "upside down", "upside down, the high note first", "a low note above the default high",
+    (("--low", ""), "'' is not a note: a name with its octave, such as E1, or a number"),
+    (("--low", "E4"), "a register of 64-{high} is upside down: its low note is above its high note"),
+    (("--high", "C1"), "a register of {low}-24 is upside down: its low note is above its high note"),
+], ids=["12 notes", "11 notes", "upside down", "upside down, the high note first", "an empty low note", "a low note above the default high",
         "a high note below the default low"])
 def test_a_register_of_fewer_than_12_notes_or_upside_down_is_refused_on_both_paths(tmp_path, capsys, library, register,
                                                                                    said):
+    """The library's map is EZbass's, whose default register is E2 to D4."""
     index = chords_index(tmp_path) if library else None
+    said = said and said.format(low=40 if library else 28, high=62 if library else 50)
     capsys.readouterr()
     rc, _text, err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid"), "--drum-map", "gm", "--chords", "Am",
                          *register, *(("--library", index) if index else ()),

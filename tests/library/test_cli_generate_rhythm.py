@@ -4,7 +4,8 @@ from collections import Counter
 from functools import partial
 
 import pytest
-from test_drum_picker import TYPED, library
+from smf_bytes import csv_row, write_csv
+from test_drum_picker import RIDE, TOM, TYPED, bar, bars_file, library
 from typed_claims import check
 
 from groovebin.cli import main
@@ -12,6 +13,7 @@ from groovebin.library.drum_picker import pick_drums
 from groovebin.library.generate import load_pool, phrase
 from groovebin.library.groove import VOICES, rhythm
 from groovebin.library.groove_text import parse_rhythm
+from groovebin.library.index import build
 from groovebin.library.pattern import bar_ticks
 from groovebin.midi import read
 from groovebin.song import merged, meter_map
@@ -109,3 +111,16 @@ def test_a_kick_lane_alone_leaves_the_snare_as_the_bars_play_it(db, tmp_path, ca
 def test_refusals(db, tmp_path, capsys, lanes, message):
     rc, _text, err = run(capsys, "generate", "--meter", "4/4", "--bars", 4, "--rhythm", lanes, "--db", db, "-o", tmp_path / "x.mid")
     assert rc == 1 and message in err and not (tmp_path / "x.mid").exists()
+
+
+def test_the_groove_bars_come_from_bars_without_a_tom_and_an_index_with_none_is_refused(tmp_path, capsys):
+    toms = bars_file([*bar([2, 8], [4, 12]), (960, TOM, 100)])
+    rows = [csv_row(f"g/{name}.mid", "Grooves", f"Verse {name}", category, "4/4", "120", True, "0.5", "0.7", data)
+            for name, category, data in (("01", "Rock", toms), ("02", "Metal", toms), ("03", "Metal", bars_file(bar([1], [9], RIDE))))]
+    db, out = tmp_path / "toms.sqlite", tmp_path / "x.mid"
+    build(db, csv_path=write_csv(tmp_path / "lib" / "MidiDb.csv", rows), map_name="addictive-drums-2")
+    argv = ("generate", "--meter", "4/4", "--bars", 2, "--rhythm", "kick=..x.....x....... snare=....x.......x...", "--seed", 1, "--db", db, "-o", out)
+    assert run(capsys, *argv, "--category", "Rock") == (
+        1, "", "groovebin: every bar of the 1 pattern(s) holds a tom: a typed rhythm is picked from bars without one\n") and not out.exists()
+    assert run(capsys, *argv)[0] == 0
+    assert {n.pitch for n in merged(read(out.read_bytes())).notes} == {RIDE, 0x24, 0x26}

@@ -25,13 +25,14 @@ KIT = "addictive-drums-2"
 STEPS = {(4, 4): 16, (3, 4): 12, (6, 8): 12, (2, 4): 8, (5, 4): 20, (7, 8): 14}
 KICKS, SNARES, SIDES = (drum_map(KIT).family(w) for w in ("kick", "snare", "sidestick"))
 OTHERS = tuple(p for p in drum_map(KIT).notes if drum(KIT, p) is None)
+NO_TOMS = tuple(p for p in OTHERS if p not in drum_map(KIT).family("tom"))
 REACHED = ("kick left out", "snare left out", "sidestick left out", "a typed kick kept", "a typed snare kept",
            "kick kept", "snare kept", "sidestick kept", "another drum kept", "a fill's stroke",
            "a fill's stroke onto the next downbeat", "a stroke onto a fill's downbeat onto the next downbeat",
            "kick left out onto the next downbeat", "a typed kick kept onto the next downbeat",
            "snare left out past the last bar", "a typed snare kept past the last bar", "a typed kick the fill struck",
            "from the bar's loud strokes", "from the bar's quiet strokes", "from the phrase's loud strokes",
-           "from the phrase's quiet strokes", "from the map")
+           "from the phrase's quiet strokes", "from the map", "a bar with a tom passed over")
 
 
 def fits(tick, span):
@@ -47,7 +48,7 @@ def tick_near(rng, step, span):
     return tick
 
 
-def some_bar(rng, steps, *, quiet, kicks, snares, fill=False):
+def some_bar(rng, steps, *, quiet, kicks, snares, fill=False, others=OTHERS):
     """A bar's notes: kicks, snares and sidesticks, flams, hands and other drums, and strokes just ahead of the next
     bar line; ``quiet`` holds the kicks and snares under 64."""
     span = steps * SIXTEENTH
@@ -58,14 +59,14 @@ def some_bar(rng, steps, *, quiet, kicks, snares, fill=False):
     picked = []
     for s in range(steps):
         for pitches, there, chance in ((KICKS, kicks, 0.3), (SNARES, snares, 0.25 + 0.3 * fill), (SIDES, True, 0.08),
-                                       (OTHERS, True, 0.5)):
+                                       (others, True, 0.5)):
             if there and rng.random() < chance:
                 tick = tick_near(rng, s, span)
                 picked.append(Note(tick, rng.choice((30, 300)), rng.choice((10, 10, 1)), rng.choice(pitches), velocity()))
-                if pitches is not OTHERS and rng.random() < 0.1 and fits(tick + 7, span):
+                if pitches is not others and rng.random() < 0.1 and fits(tick + 7, span):
                     picked.append(Note(tick + 7, 30, 10, rng.choice(pitches), velocity()))
     for _ in range(rng.choice((1, 2) if fill else (0, 0, 1, 2))):
-        pitches = rng.choice((KICKS, SNARES, SIDES) if kicks and snares else (SIDES, OTHERS))
+        pitches = rng.choice((KICKS, SNARES, SIDES) if kicks and snares else (SIDES, others))
         picked.append(Note(span - rng.randint(11, 114), 30, 10, rng.choice(pitches), velocity()))
     return sorted(picked, key=lambda n: (n.tick, n.pitch))
 
@@ -81,14 +82,15 @@ def some_pool(rng, sig):
     steps = STEPS[sig]
     quiet, kicks, snares = rng.random() < 0.15, rng.random() < 0.9, rng.random() < 0.8
 
-    def bar(fill=False):          # a bar can lack a drum the phrase has
+    def bar(fill=False, first=False):          # a bar can lack a drum the phrase has, and the pool's first has no tom
         return some_bar(rng, steps, quiet=quiet, kicks=kicks and rng.random() < 0.8,
-                        snares=snares and rng.random() < 0.8, fill=fill)
+                        snares=snares and rng.random() < 0.8, fill=fill,
+                        others=NO_TOMS if first or not fill and rng.random() < 0.6 else OTHERS)
 
     patterns = {}
     for p in range(rng.randint(1, 3)):
         count = rng.randint(1, 3)
-        patterns[f"p{p}"] = tuple(built(f"p{p}", i, count, bar(), steps) for i in range(count))
+        patterns[f"p{p}"] = tuple(built(f"p{p}", i, count, bar(first=p == i == 0), steps) for i in range(count))
     return Pool(sig, patterns, tuple(built(f"f{j}", 0, 1, bar(fill=True), steps) for j in range(2)), 0)
 
 
@@ -124,9 +126,9 @@ def test_a_stroke_counts_on_the_sixteenth_nearest_where_the_timing_writes_it():
         if where == SIXTEENTH // 2:     # exactly midway: the sentence leaves its sixteenth open
             continue
         sides["after midway" if where > SIXTEENTH // 2 else "before midway"] += 1
-        kicks = [counted(n, 16) for n in phrase(pool, bars=1, seed=seed, rhythm=rhythm, voices=voices).notes
-                 if drum(KIT, n.pitch) == "kick"]
-        assert kicks == [(0, 0)], (seed, where)
+        played = phrase(pool, bars=1, seed=seed, rhythm=rhythm, voices=voices)
+        assert [counted(n, 16) for n in played.notes if drum(KIT, n.pitch) == "kick"] == [(0, 0)], (seed, where)
+        assert played.played == ((Played(1, 1) if where > SIXTEENTH // 2 else Played(0, 0)),), (seed, where)
     assert sides["after midway"] > 0 and sides["before midway"] > 0, sides
 
 
@@ -139,7 +141,7 @@ def test_a_voice_given_twice_plays_its_lane_as_given_once():
 
 
 def test_every_sentence_is_on_the_usage_page():
-    assert unsaid() == [] and len(SENTENCES) == 10
+    assert unsaid() == [] and len(SENTENCES) == 11
 
 
 def test_the_sentences_hold_over_generated_phrases_options_and_meters():
@@ -155,6 +157,9 @@ def test_the_sentences_hold_over_generated_phrases_options_and_meters():
         old = phrase(pool, pick=pick, **options)
         new = phrase(pool, pick=pick, rhythm=rhythm, voices=voices, **options)
         assert new.picks == old.picks
+        if pick:
+            assert not any(n.pitch in drum_map(KIT).family("tom") for p in new.picks if not p.fill for n in p.bar.notes)
+            reached["a bar with a tom passed over"] += any(n.pitch in drum_map(KIT).family("tom") for b in pool.bars for n in b.notes)
         span = STEPS[sig] * SIXTEENTH
         added, left = check(old.notes, [(n.tick + 5) // span for n in old.notes], new.notes,
                             fills=[p.fill for p in new.picks], rhythm=rhythm, voices=[VOICES[v] for v in voices],

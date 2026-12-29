@@ -30,6 +30,15 @@ def decimal(text: str) -> float:
     return float(text)
 
 
+def large_or_every(text: str) -> int | str:
+    """``large``, or N for every Nth."""
+    if text.strip().lower() == "large":
+        return "large"
+    if not re.fullmatch(r"\s*\d+\s*", text, re.ASCII) or not int(text):
+        raise argparse.ArgumentTypeError(f"{text!r} is neither large nor a whole number, 1 or more, in ASCII digits")
+    return int(text)
+
+
 class Step(argparse.Action):
     """Repeatable flags kept in command-line order, as (flag, text)."""
 

@@ -47,7 +47,7 @@ def test_against_drums_at_another_ppq_and_a_chart(tmp_path, capsys):
 
 
 def test_keyswitches_and_json(tmp_path, capsys):
-    ghost = (Note(3360, 5, 1, 16, 100),)
+    ghost = (Note(3360, 5, 1, 28, 100),)
     rc, out, _err = run(capsys, "analyze", song(tmp_path / "b.mid", BASS, extra=ghost), "--map", "ezbass")
     assert out.splitlines()[-1] == "keyswitches  keyswitch repeat ghost x1"
     rc, out, _err = run(capsys, "analyze", song(tmp_path / "b.mid", BASS, extra=ghost), "--map", "ezbass", "--json")

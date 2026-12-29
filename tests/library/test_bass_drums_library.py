@@ -62,7 +62,7 @@ def test_each_drum_bar_takes_the_bar_nearest_its_kicks_laid_over_the_chart(db):
     pool = load_bass_bars(db, sig=(4, 4))
     picks = pick_bass(pool, rhythm(kicks(2), FOUR, 2, "gm"), seed=1)
     assert got.picks == tuple(picks)
-    assert (got.notes, got.events) == lay(picks, chart_spans(chart("| Am |"), FOUR, 2), FOUR, PPQ, (28, 50), "ezbass")
+    assert (got.notes, got.events) == lay(picks, chart_spans(chart("| Am |"), FOUR, 2), FOUR, PPQ, (40, 62), "ezbass")
     assert grooves(got) == ["verse"] * 2 and got.keyswitches == 0
 
 

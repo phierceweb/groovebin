@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ._arguments import add_db, decimal, whole
+from ._arguments import add_db, decimal, large_or_every, whole
 from .library.groove import SUBDIVISIONS
 from .maps import ALL_NAMES, NAMES
 
@@ -70,7 +70,7 @@ def add_library(sub) -> None:
     ge.add_argument("--tempo", metavar="RANGE", help="as `groovebin search` takes it")
     ge.add_argument("--intensity", metavar="RANGE", help="as `groovebin search` takes it")
     ge.add_argument("--rhythm", metavar="LANES", help="play this kick and snare exactly, typed as `search --rhythm` "
-                    "reads them, over the real bars nearest it, staying on one pattern while it fits")
+                    "reads them, over the real bars without a tom nearest it, staying on one pattern while it fits")
     ge.add_argument("--follow", metavar="FILE|LANE", help="pick beats whose kick and snare land on this riff's notes: "
                     'a .mid file, or a lane such as "x---x-x-....x---"')
     ge.add_argument("--follow-track", type=whole, action="append", metavar="N",
@@ -144,7 +144,7 @@ def add_library(sub) -> None:
 
     ba = sub.add_parser("bass", help="a bassline over a drum file's kicks and a chord chart",
                         description="By default: a note on every kick; the chord's bass note on every change; a chord tone between, "
-                                    "as often as EZbass's own grooves play each; approach notes into changes, but none when the chart "
+                                    "about as often as EZbass's own grooves play each; approach notes into changes, but none when the chart "
                                     "holds a rest.")
     ba.add_argument("--drums", required=True, metavar="FILE", help="the MIDI file holding the drums")
     ba.add_argument("--drum-map", required=True, choices=NAMES, help="the drum map the drums follow")
@@ -162,11 +162,15 @@ def add_library(sub) -> None:
     ba.add_argument("--on", choices=("kick", "kick,snare"), default="kick", help="the drum strokes that get a note (default kick)")
     ba.add_argument("--root-only", action="store_true", help="the chord's bass note in place of the chord tones drawn by rate")
     ba.add_argument("--push", action="store_true", help="a note in the last eighth before a change of bass note plays the new bass note")
+    ba.add_argument("--follow-toms", nargs="?", const=1, type=large_or_every, metavar="large|N",
+                    help="run down the scale with the drums' tom fills: every one, only those a whole bar long, or every Nth")
+    ba.add_argument("--key", help="the scale --follow-toms runs down, e.g. \"E minor\" (default the key of the chart's first chord)")
     ba.add_argument("--library", metavar="DB", help="pick real bars from a bass library index instead of the rules")
     ba.add_argument("--role", help="with --library, only patterns of this role")
     ba.add_argument("--tempo", metavar="RANGE", help="with --library, only patterns in this tempo range")
-    ba.add_argument("--low", default="E1", metavar="NOTE", help="the lowest note (default E1)")
-    ba.add_argument("--high", default="D3", metavar="NOTE", help="the highest note (default D3)")
+    ba.add_argument("--low", metavar="NOTE", help="the lowest note (default E1, or E2 in EZbass's map)")
+    ba.add_argument("--high", metavar="NOTE", help="the highest note (default D3, and G3 in a run of --follow-toms; "
+                                                 "an octave up in EZbass's map)")
     ba.add_argument("--seed", type=whole, metavar="N", help="0 or more; the same seed and files give the same line")
     ba.add_argument("--force", action="store_true", help="overwrite an existing --out file")
 

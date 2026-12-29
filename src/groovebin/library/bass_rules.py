@@ -1,11 +1,12 @@
-"""A bassline by rules, over a drum part's kicks and a chord chart. The rates are EZbass's own grooves' (docs):
+"""A bassline by rules, over a drum part's kicks and a chord chart. The rates are close to EZbass's own grooves' (docs):
 the chord's bass note on every change, chord tones between changes by how often those grooves play them, and an
 approach note one or two sixteenths before a change."""
 
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from typing import cast
 
@@ -41,7 +42,9 @@ class CloseChords(ValueError):
 
 @dataclass(frozen=True)
 class BassLine:
-    """A line and what went into it; ``pushes`` is the notes a push moved to another pitch class, None with no push."""
+    """A line and what went into it; ``pushes`` is the notes a push moved to another pitch class, None with no push.
+    ``origins`` gives each note counted here its tick and ``kick``, ``snare``, ``approach``, ``push`` or ``mute``, a
+    pushed note twice."""
     notes: tuple[Note, ...]
     on_kicks: int
     on_changes: int
@@ -49,6 +52,7 @@ class BassLine:
     mutes: int
     on_snares: int | None = None
     pushes: int | None = None
+    origins: tuple[tuple[int, str], ...] = field(default=(), compare=False, repr=False)
 
 
 def bass_line(kicks: list[tuple[int, int]], snares: list[int], spans: list[Span], ppq: int, *, seed: int,
@@ -86,19 +90,28 @@ def bass_line(kicks: list[tuple[int, int]], snares: list[int], spans: list[Span]
     onsets, starts = _on_changes(_onsets(kicks, snare_hits, spans=spans, window=window), spans, changes=changes,
                                  window=window)
     planned = _pitch_classes(onsets, starts, spans=spans, window=window, rng=rng, root_only=root_only)
-    pushed: int | None = None
+    pushed: list[int] = []
     if push:
         planned, pushed = _pushed(planned, changes, onsets=onsets, starts=starts, begins=begins, spans=spans, ppq=ppq)
     leads = _leads(planned, changes, rng=rng, approach=approach, ppq=ppq)
-    placed, approaches = _octaves(planned, leads, register=register, window=window)
+    placed, led = _octaves(planned, leads, register=register, window=window)
     notes = _held(placed, spans, ends=ends, window=window, ppq=ppq)
     mutes = _mutes(snares, spans, notes=notes, window=window)
     if mute is not None:
         notes += _mute_notes(mutes, mute, spans=spans, ends=ends, window=window)
-    sources = [source for _v, source in onsets.values()]
-    return BassLine(tuple(sorted(notes, key=lambda n: (n.tick, n.pitch))), sources.count("kick"), len(changes) - 1,
-                    approaches, len(mutes) if mute is not None else 0,
-                    sources.count("snare") if snare_hits is not None else None, pushed)
+    origins = [(tick, source) for tick, (_v, source) in onsets.items() if source is not None]
+    origins += [(t, "approach") for t in led] + [(t, "push") for t in pushed]
+    origins += [(t, "mute") for t in mutes] if mute is not None else []
+    return counted(BassLine(tuple(sorted(notes, key=lambda n: (n.tick, n.pitch))), 0, len(changes) - 1, 0, 0,
+                            0 if snare_hits is not None else None, 0 if push else None, tuple(sorted(origins))))
+
+
+def counted(line: BassLine) -> BassLine:
+    """``line`` with its counts taken from its ``origins``; a count that is None, for an option not asked for, stays."""
+    n = Counter(what for _tick, what in line.origins)
+    return replace(line, on_kicks=n["kick"], approaches=n["approach"], mutes=n["mute"],
+                   on_snares=None if line.on_snares is None else n["snare"],
+                   pushes=None if line.pushes is None else n["push"])
 
 
 def too_few_ticks(ppq: int) -> TooFewTicks:
@@ -207,17 +220,17 @@ def _pitch_classes(onsets: dict[int, tuple[int, str | None]], starts: set[int], 
 
 def _pushed(planned: list[tuple[int, int, int]], changes: list[Span], *, onsets: dict[int, tuple[int, str | None]],
             starts: set[int], begins: dict[int, int], spans: list[Span],
-            ppq: int) -> tuple[list[tuple[int, int, int]], int]:
+            ppq: int) -> tuple[list[tuple[int, int, int]], list[int]]:
     """``planned`` with each note in the eighth before a change, or a 32nd ahead of it, on the new bass note, and a
-    change's own note dropped where one was pushed onto it; and how many notes changed pitch class."""
+    change's own note dropped where one was pushed onto it; and the ticks of those that changed pitch class."""
     window = ppq // 8
     moved: set[int] = set()
-    pushed = 0
+    pushed: list[int] = []
     for s in changes[1:]:
         hit = [i for i, (tick, _pc, _v) in enumerate(planned)
                if s.start - ppq // 2 - window <= tick < s.start and tick not in starts and tick not in moved
                and begins[cast(Span, _chord_at(spans, window, tick)).start] == begins[s.start]]
-        pushed += sum(1 for i in hit if planned[i][1] != s.chord.lowest)
+        pushed += [planned[i][0] for i in hit if planned[i][1] != s.chord.lowest]
         planned = [(tick, s.chord.lowest, v) if i in hit else (tick, pc, v) for i, (tick, pc, v) in enumerate(planned)]
         moved.update(planned[i][0] for i in hit)
         if hit and s.start in onsets and onsets[s.start][1] is None:
@@ -241,11 +254,12 @@ def _leads(planned: list[tuple[int, int, int]], changes: list[Span], *, rng: ran
 
 
 def _octaves(planned: list[tuple[int, int, int]], leads: dict[int, tuple[int, int, int]], *,
-             register: tuple[int, int], window: int) -> tuple[list[tuple[int, int, int]], int]:
+             register: tuple[int, int], window: int) -> tuple[list[tuple[int, int, int]], list[int]]:
     """``(tick, pitch, velocity)`` in time, each note in the octave nearest the one before, with the approach notes
-    that fit; and how many did."""
+    that fit; and the ticks of those."""
     placed: list[tuple[int, int, int]] = []
-    previous, approaches = None, 0
+    led: list[int] = []
+    previous = None
     for tick, pc, velocity in sorted(planned):
         pitch = nearest(pc, previous, register)
         if tick in leads:
@@ -253,10 +267,10 @@ def _octaves(planned: list[tuple[int, int, int]], leads: dict[int, tuple[int, in
             lead_pitch = approach(pitch, step, cast(int, previous), register)   # the first chord's note comes first
             if lead_pitch is not None and at_tick - placed[-1][0] > window:
                 placed.append((at_tick, lead_pitch, soft))
-                approaches += 1
+                led.append(at_tick)
         placed.append((tick, pitch, velocity))
         previous = pitch
-    return placed, approaches
+    return placed, led
 
 
 def _held(placed: list[tuple[int, int, int]], spans: list[Span], *, ends: dict[int, int], window: int,

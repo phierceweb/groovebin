@@ -16,11 +16,26 @@ from .bass_rules import MIN_PPQ, NO_APPROACH, REGISTER, BassLine, CloseChords, b
 from .groove import VOICES, rhythm, voices
 
 _MUTE = "keyswitch repeat loud mute"
+Register = tuple[int | None, int | None]
+
+
+def _keyswitches(bass_map: NoteMap) -> list[int]:
+    return [n for n in range(128) if bass_map.is_keyswitch(n)]
+
+
+def bass_register(register: Register, bass_map: NoteMap | None, *, top: int = REGISTER[1]) -> tuple[int, int]:
+    """``register`` with each end that is None filled in: E1 for the low one and ``top`` for the high one, both moved up
+    by octaves until E1 is above ``bass_map``'s keyswitches."""
+    low, high = register
+    highest, up = max(_keyswitches(bass_map) if bass_map else (), default=-1), 0
+    while REGISTER[0] + up <= highest:
+        up += 12
+    return REGISTER[0] + up if low is None else low, top + up if high is None else high
 
 
 def refuse_keyswitch_register(register: tuple[int, int], bass_map: NoteMap) -> None:
     """Refuse a register whose lowest note is at or below one of ``bass_map``'s keyswitches."""
-    switches = [n for n in range(128) if bass_map.is_keyswitch(n)]
+    switches = _keyswitches(bass_map)
     if switches and register[0] <= max(switches):
         raise ValueError(f"a register from note {register[0]} reaches {bass_map.name}'s keyswitches "
                          f"({min(switches)}-{max(switches)}): start it above them")
@@ -38,7 +53,7 @@ def _first_bar_without_chord(spans: Sequence[Span], meters: MeterMap, bars: int)
 
 def bass_by_rules(drums: Sequence[Note], *, drum_map: str, meters: MeterMap,
                   chart: Sequence[Sequence[Chord | None]] | None = None, spans: Sequence[Span] | None = None,
-                  seed: int, approach: float | None = None, register: tuple[int, int] = REGISTER,
+                  seed: int, approach: float | None = None, register: Register = (None, None),
                   bass_map: NoteMap | None = None, mute: bool = False, snares: bool = False, root_only: bool = False,
                   push: bool = False) -> BassLine:
     """`bass_line` over ``drums``, notes at ``meters``' PPQ: its kicks, and with ``snares`` its snares and sidesticks,
@@ -46,7 +61,8 @@ def bass_by_rules(drums: Sequence[Note], *, drum_map: str, meters: MeterMap,
     the bar of the last drum note and repeated when shorter, or ``spans``. A rest anywhere in the chart, even past
     the drums, or a tick of the drums' bars that ``spans`` leave without a chord, writes no approach note:
     ``approach`` (0 to 1) is then 0 unless given, and a rate above 0 is refused. ``mute`` puts ``bass_map``'s
-    loud-mute keyswitch on the snares the line leaves open. Refused, among others: a chart that leaves the drums with
+    loud-mute keyswitch on the snares the line leaves open. An end of ``register`` left None is `bass_register`'s: E1 to
+    D3, or the first octave of it above ``bass_map``'s keyswitches. Refused, among others: a chart that leaves the drums with
     no chord, a register reaching ``bass_map``'s keyswitches, a PPQ under 8 (`TooFewTicks`), and a chart under which
     the line would have no note, keyswitches aside."""
     if (chart is None) == (spans is None):
@@ -64,8 +80,9 @@ def bass_by_rules(drums: Sequence[Note], *, drum_map: str, meters: MeterMap,
             if meters.ppq < MIN_PPQ:
                 raise too_few_ticks(meters.ppq) from e
             raise
+    ends = bass_register(register, bass_map)
     if bass_map is not None:
-        refuse_keyswitch_register(register, bass_map)
+        refuse_keyswitch_register(ends, bass_map)
     table = voices(drum_map)
     kicks = [(n.tick, n.velocity) for n in drums if table.get(n.pitch) == VOICES.index("kick")]
     hits = [(n.tick, n.velocity) for n in drums if table.get(n.pitch) == VOICES.index("snare")]
@@ -79,7 +96,7 @@ def bass_by_rules(drums: Sequence[Note], *, drum_map: str, meters: MeterMap,
     if meters.ppq < MIN_PPQ:
         raise too_few_ticks(meters.ppq)
     try:
-        line = bass_line(kicks, [t for t, _v in hits], list(spans or ()), meters.ppq, seed=seed, register=register,
+        line = bass_line(kicks, [t for t, _v in hits], list(spans or ()), meters.ppq, seed=seed, register=ends,
                          approach=approach, mute=bass_map.find(_MUTE) if mute and bass_map is not None else None,
                          snare_hits=hits if snares else None, root_only=root_only, push=push)
     except CloseChords as e:
@@ -102,10 +119,11 @@ class FromLibrary:
 
 
 def bass_from_library(drums: Sequence[Note], *, drum_map: str, meters: MeterMap, spans: Sequence[Span], db: Path,
-                      seed: int, register: tuple[int, int] = REGISTER, role: str | None = None,
+                      seed: int, register: Register = (None, None), role: str | None = None,
                       tempo: str | None = None, bass_map: NoteMap | None = None) -> FromLibrary:
     """For each bar of ``drums`` the bass bar of the index at ``db`` whose onsets best meet its kicks
-    (`pick_bass`), laid over ``spans`` in ``register`` (`lay`). ``role`` and ``tempo`` narrow the bars as `search`
+    (`pick_bass`), laid over ``spans`` in ``register`` (`lay`), an end of it left None being
+    `bass_register`'s for the library's map. ``role`` and ``tempo`` narrow the bars as `search`
     does. Refused, among others: spans that leave a tick of the drums' bars without a chord, bars in a bass map other
     than ``bass_map`` (the refusal names it as the command's ``--map``), and a register reaching the library map's
     keyswitches."""
@@ -121,7 +139,8 @@ def bass_from_library(drums: Sequence[Note], *, drum_map: str, meters: MeterMap,
     if bass_map is not None and maps != {bass_map.name}:
         raise ValueError(f"the library's bars follow {', '.join(sorted(maps))}, not --map {bass_map.name}")
     kit = note_map(pool[0].map)
-    refuse_keyswitch_register(register, kit)
+    ends = bass_register(register, kit)
+    refuse_keyswitch_register(ends, kit)
     picks = pick_bass(pool, rhythm(drums, meters, bars, drum_map), seed=seed)
-    notes, events = lay(picks, list(spans), meters, meters.ppq, register, pool[0].map)
+    notes, events = lay(picks, list(spans), meters, meters.ppq, ends, pool[0].map)
     return FromLibrary(notes, events, tuple(picks), sum(kit.is_keyswitch(n.pitch) for n in notes))

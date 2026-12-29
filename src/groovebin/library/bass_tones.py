@@ -1,4 +1,4 @@
-"""Which pitch a bass note takes: a chord tone drawn by how often EZbass's own grooves play each degree, an approach
+"""Which pitch a bass note takes: a chord tone drawn by about how often EZbass's own grooves play each degree, an approach
 note at its interval from the new bass note, and the octave nearest the note before."""
 
 from __future__ import annotations

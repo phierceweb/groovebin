@@ -15,7 +15,7 @@ from groovebin.transforms import PartWording, apply_all, apply_steps, laid, pars
 PPQ, BAR = 960, 3840
 FOUR = MeterMap(PPQ, ())
 EZBASS = note_map("ezbass")
-SWITCH = 16                         # an ezbass keyswitch; the map's range is 21-64
+SWITCH = 28                         # an ezbass keyswitch; the map's range is 33-76
 
 
 def note(tick, pitch, velocity=80, length=480, tag=None):
@@ -58,7 +58,7 @@ def test_a_bass_maps_keyswitches_keep_their_pitch_under_pitched_ops_and_reverse_
     assert [n.pitch for n in up.notes] == [SWITCH, 52, 57, 60]
     flipped = apply_steps(part, steps(("preset", "reverse-pitch")), meters=FOUR, bass_map=EZBASS).part
     assert sorted((n.tick, n.pitch) for n in flipped.notes) == [(0, SWITCH), (0, 48), (480, 43), (960, 40)]
-    assert [n.pitch for n in apply_steps(part, steps(("op", "add:pitch=12")), meters=FOUR).part.notes] == [28, 52, 57, 60]
+    assert [n.pitch for n in apply_steps(part, steps(("op", "add:pitch=12")), meters=FOUR).part.notes] == [SWITCH + 12, 52, 57, 60]
 
 
 def test_with_no_bass_map_consecutive_ops_are_one_pass():
@@ -165,7 +165,7 @@ def test_an_estimated_key_has_no_place_in_a_scale_that_is_not_a_mode():
 
 
 def test_follow_steps_add_up_what_they_could_not_keep():
-    part = Part(PPQ, [note(0, 45, length=5000), note(960, 64), note(3740, 41, length=400), note(4800, 48, length=960),
+    part = Part(PPQ, [note(0, 45, length=5000), note(960, 76), note(3740, 41, length=400), note(4800, 48, length=960),
                       note(5760, 45), note(5760, 48)])
     chords = laid(chart("| Am | F |"), FOUR, 2 * BAR)
     there_and_back = steps(("preset", "follow=| C | G |"), ("preset", "follow=| Am | F |"))

@@ -6,6 +6,7 @@ import argparse
 
 from . import __version__
 from ._arguments import Step, whole
+from ._parsers_arrange import add_arrange
 from ._parsers_library import add_library
 from .maps import ALL_NAMES, NAMES
 
@@ -45,6 +46,7 @@ def build_parser() -> argparse.ArgumentParser:
     _transform(sub)
     _timing(sub)
     add_library(sub)
+    add_arrange(sub)
     return ap
 
 

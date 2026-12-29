@@ -11,7 +11,7 @@ from doc_sentences import holds, section
 
 from groovebin.events import Note
 from groovebin.harmony import Span, chart, chart_spans, parse_chord
-from groovebin.library.bass_drums import bass_by_rules, refuse_keyswitch_register
+from groovebin.library.bass_drums import bass_by_rules
 from groovebin.library.bass_rules import NO_APPROACH, CloseChords, TooFewTicks, bass_line
 from groovebin.maps import note_map
 from groovebin.timing import MeterMap
@@ -225,20 +225,14 @@ def test_a_chart_the_drums_ticks_cannot_lay_is_refused_for_their_ppq_before_a_ra
         by_rules(drums, f"| {'A5 C ' * 16}| C - |", meters=MeterMap(4, ()), approach=0.5)
 
 
-def test_a_register_reaching_the_bass_maps_keyswitches_is_refused():
-    said = "a register from note 20 reaches ezbass's keyswitches (9-20): start it above them"
-    assert refusal(lambda: refuse_keyswitch_register((20, 40), EZBASS)) == said
-    refuse_keyswitch_register((21, 40), EZBASS)
-    refuse_keyswitch_register((0, 40), note_map("gm"))
-    assert refusal(lambda: by_rules(kicks_on(1), "| Am |", register=(20, 40), bass_map=EZBASS)) == said
-
-
 def test_a_mute_is_the_bass_maps_mute_keyswitch():
     drums = [*kicks_on(1, (0,)), drum(960, 38), drum(2880, 38)]
     mute = EZBASS.find("keyswitch repeat loud mute")
+    assert mute == 27
     assert by_rules(drums, "| Am |", bass_map=EZBASS, mute=True) == bass_line([(0, 100)], [960, 2880],
                                                                               chart_spans(rests("| Am |"), FOUR, 1),
-                                                                              PPQ, seed=4, mute=mute)
+                                                                              PPQ, seed=4, mute=mute,
+                                                                              register=(40, 62))
     said = "a mute needs a bass map with a mute keyswitch, such as ezbass"
     assert refusal(lambda: by_rules(drums, "| Am |", mute=True)) == said
     without = replace(EZBASS, notes={n: row for n, row in EZBASS.notes.items() if n != mute})
@@ -272,9 +266,9 @@ def test_the_chords_come_as_a_chart_or_as_spans_and_the_drums_hold_notes():
 DENSE = "| " + "Am " * 33 + "|"
 ORDER = {
     "a chart that cannot be laid before the register": (
-        dict(given=DENSE, register=(20, 40), bass_map=EZBASS, meters=MeterMap(8, ())), "bar 1 of the chart holds 33 chords"),
+        dict(given=DENSE, register=(32, 52), bass_map=EZBASS, meters=MeterMap(8, ())), "bar 1 of the chart holds 33 chords"),
     "the register before the drum map": (
-        dict(given="| Am |", register=(20, 40), bass_map=EZBASS, drum_map="ezbass"), "a register from note 20"),
+        dict(given="| Am |", register=(32, 52), bass_map=EZBASS, drum_map="ezbass"), "a register from note 32"),
     "the drum map before a chart of rests": (dict(given="| - |", drum_map="ezbass"), "ezbass is a bass map"),
     "a chart of rests before the approach rate": (dict(given="| - |", approach=0.5), "the chart holds only rests"),
     "the approach rate before too few ticks": (

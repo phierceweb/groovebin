@@ -116,7 +116,7 @@ def test_bars_repeats_the_riffs_kick_or_cuts_it_and_the_strums_are_the_phrases(f
 def test_every_track_and_keyswitch_is_a_strum_unless_named_and_the_listing_counts_the_tracks_with_one(follow, tmp_path):
     """A track of the meter alone, the riff, a note on 14 of bar 1 and a keyswitch on 14 of bar 2, each another note
     than the strums beside it."""
-    made = riff(tmp_path / "riff.mid", track([], meta=FOUR), track(ASKS), track([(14, 1, 30, 90)]),
+    made = riff(tmp_path / "riff.mid", track([], meta=FOUR), track(ASKS), track([(14, 1, 47, 90)]),
                 track([(30, 1, KEYSWITCH, 90)]))
     for options, strums, tracks, extra in (((), 9, 3, [{14}, {14}]), (("--follow-map", "ezbass"), 8, 2, [{14}, set()]),
                                            (("--follow-track", 2), 7, 1, [set(), set()]),

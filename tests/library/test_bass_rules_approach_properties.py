@@ -142,7 +142,7 @@ U, C, D = "docs/usage.md", "CHANGELOG.md", "bass_line"
 FIFTH = ("The fifth goes a fourth below or a fifth above the new bass note, whichever is nearer the note before the "
          "approach, and when both are as near, the lower of those inside ")
 LEFT_OUT = "An approach that would fall outside "
-APPROACH_USAGE = ("with `--approach` percent likelihood (default 58.8, the share of their changes led into this way), an "
+APPROACH_USAGE = ("with `--approach` percent likelihood (default 58.8, about the share of their changes led into this way), an "
                   "approach note one or two sixteenths before a change with no other note starting in the two "
                   "sixteenths before it.")
 APPROACH_CHANGELOG = "`bass` by rules writes each approach note at its drawn interval from the new bass note."
@@ -153,7 +153,7 @@ APPROACH_SENTENCES = {   # the sentence, where it is, and a sentence it must sha
                                 "bass note drawn at the measured rates (``APPROACHES``): a half or whole step below or "
                                 "above, or the fifth.", (D,)),
     "the approach, CHANGELOG": (APPROACH_CHANGELOG, (C,)),
-    "the rates": (f"Its interval from the new bass note is drawn in the proportions they play them: a half step below "
+    "the rates": (f"Its interval from the new bass note is drawn in about the proportions they play them: a half step below "
                   f"{APPROACHES[-1]:g}, a whole step above {APPROACHES[2]:g}, a half step above {APPROACHES[1]:g}, a "
                   f"whole step below {APPROACHES[-2]:g}, the fifth {APPROACHES[7]:g}.", (U,), APPROACH_USAGE),
     "the fifth's side": (FIFTH + "`--low` to `--high`.", (U,), APPROACH_USAGE),

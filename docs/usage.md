@@ -23,6 +23,7 @@ jobs from start to finish, each command with what it prints, the [cookbook](cook
   - [groovebin search](#groovebin-search)
   - [groovebin show](#groovebin-show)
   - [groovebin generate](#groovebin-generate)
+  - [groovebin arrange](#groovebin-arrange)
 - [Note maps](#note-maps)
 - [What a read and write keeps](#what-a-read-and-write-keeps)
 
@@ -172,7 +173,7 @@ timing. Edits apply in the order given.
 
 ### groovebin key
 
-    groovebin key IN.mid --map ezbass
+    groovebin key ezbass-line.mid --map ezbass
     groovebin key IN.mid --set "A minor@1" --set "C major@17" -o OUT.mid
 
 Lists a file's key signatures with their bars, then the scale its notes hold: Krumhansl and Kessler's key
@@ -194,7 +195,7 @@ signature says only major or minor, so `--set` takes those; the tonic's spelling
 
     groovebin transform IN.mid -o OUT.mid --select "pitch=36-47,velocity<40" --op add:velocity=10
     groovebin transform IN.mid -o OUT.mid --track 2 --preset humanize --seed 7
-    groovebin transform IN.mid -o OUT.mid --track 2 --map ezbass --preset change-key="E minor"
+    groovebin transform ezbass-line.mid -o OUT.mid --track 2 --map ezbass --preset change-key="E minor"
     groovebin transform --presets
 
 Logic's Transform window on a file: `--select` picks notes by their fields, each `--op` changes one field of
@@ -293,10 +294,10 @@ first one's chart. A note pushed outside 0–127 is refused.
 
 Measured on the 1,256 grooves EZbass installs, each followed from the chords it is labelled with onto another
 groove's of the same meter and length (505 pairs): the bass holds the root, third and fifth for about the same
-share of the time over the new chart as over its own (66.8%, 5.1% and 11.4%, against 66.8%, 4.8% and 11.4%); of
+share of the time over the new chart as over its own (67.0%, 5.0% and 11.4%, against 67.0%, 4.8% and 11.4%); of
 the new charts' 2,113 changes, 85.2% have the new chord's bass note on them, against 93.0% over their own charts,
 since the line keeps its rhythm and a change the old chart did not have can fall between its notes; and following
-back returns 97.8% of the notes to their pitch. A groove followed onto its own chart comes back unchanged.
+back returns 98.8% of the notes to their pitch. A groove followed onto its own chart comes back unchanged.
 
 | Flag | |
 |---|---|
@@ -374,8 +375,8 @@ time signatures were skipped, as `groovebin notes` does.
 ### groovebin roots
 
     groovebin roots bassline.mid
-    groovebin roots groove.mid --map ezbass --track 2 --json
-    groovebin roots bassline.mid --map ezbass -o roots.mid
+    groovebin roots ezbass-line.mid --map ezbass --track 2 --json
+    groovebin roots bassline.mid -o roots.mid
 
 Prints the chords a bassline implies, one chart cell a bar: `| Am | F G | E5 |`. A bar's root is the pitch
 class held longest in it, the note on the bar counting three times; a bar splits into two chords when each
@@ -385,14 +386,14 @@ no notes keeps the chord before it. Without `--json`, it says how many time sign
 `groovebin notes` does.
 
 Measured beat by beat on the 9,018 chords EZbass labels the 1,256 grooves it installs with, the root read
-matches the label's bass note on 89.7% of beats (the label's root on 87.7%, the gap being slash chords).
-Where the label's bass note changes on a beat, the root read changes there too 87.5% of the time, and 77.5%
-of the changes it reads are the label's. A major or minor call, made on 17.6% of the beats read right (the
-rest print as power chords), is right 88.3% of the time. The chart is the syntax `groovebin` reads chords in.
+matches the label's bass note on 89.8% of beats (the label's root on 87.8%, the gap being slash chords).
+Where the label's bass note changes on a beat, the root read changes there too 87.8% of the time, and 77.6%
+of the changes it reads are the label's. A major or minor call, made on 17.4% of the beats read right (the
+rest print as power chords), is right 88.7% of the time. The chart is the syntax `groovebin` reads chords in.
 
 A `scale` line follows: the major scale and its relative minor whose notes the line holds, found by
 Krumhansl and Kessler's key profiles against each pitch class's held length. It names the pair because a
-bassline seldom says which of the two is home: across EZbass's grooves, 96.9% of the chords they were
+bassline seldom says which of the two is home: across the same grooves, 97.5% of the chords they were
 played over have their root in the scale found, while the tonic itself matches the first chord's root only
 about two times in three.
 
@@ -415,7 +416,7 @@ back as a power chord on that root, since a line of roots holds no third.
 
     groovebin analyze bassline.mid
     groovebin analyze bassline.mid --drums drums.mid --drum-map addictive-drums-2 --chords "| Am | F G |"
-    groovebin analyze song.mid --track 2 --drums song.mid --drum-track 1 --drum-map gm --map ezbass
+    groovebin analyze song.mid --track 2 --drums song.mid --drum-track 1 --drum-map gm
 
 Says what a bassline does. On its own: onsets a bar, the share on a beat of its meter (a dotted quarter in
 6/8, 9/8 and 12/8), and its lowest and highest notes. With `--drums`, on the same timeline and rescaled to
@@ -442,8 +443,9 @@ being read as notes. Without `--json`, it says how many of the bassline's time s
 ### groovebin bass
 
     groovebin bass --drums verse.mid --drum-map addictive-drums-2 --chords "| Am | F G | C | E |" -o bass.mid
-    groovebin bass --drums verse.mid --drum-map gm --roots-from my-bassline.mid --map ezbass --mute -o bass.mid
+    groovebin bass --drums verse.mid --drum-map gm --roots-from ezbass-line.mid --map ezbass --mute -o bass.mid
     groovebin bass --drums verse.mid --drum-map gm --chords "| A5 | D5 E5 |" --on kick,snare --root-only --push --approach 0 -o bass.mid
+    groovebin bass --drums song.mid --drum-map addictive-drums-2 --chords "| E5 | C5 D5 |" --follow-toms large -o bass.mid
 
 Writes a bassline over a drum file's kicks and a chord chart, by rules measured on EZbass's grooves and
 the chords they are labelled with:
@@ -452,11 +454,11 @@ the chords they are labelled with:
   each other or of a change, can share one note, at the velocity of one of them
 - the chord's bass note on the first beat and on every change, with or without a kick there: those grooves
   put it on 94% of changes
-- a chord tone between changes, drawn in the proportions they play them: root 54, fifth 13, third 7,
+- a chord tone between changes, drawn in about the proportions they play them: root 54, fifth 13, third 7,
   seventh 6.5 (a tone the chord lacks becomes the root)
-- with `--approach` percent likelihood (default 58.8, the share of their changes led into this way), an approach
+- with `--approach` percent likelihood (default 58.8, about the share of their changes led into this way), an approach
   note one or two sixteenths before a change with no other note starting in the two sixteenths before it. Its
-  interval from the new bass note is drawn in the proportions they play them: a half step below 13.1, a whole step
+  interval from the new bass note is drawn in about the proportions they play them: a half step below 13.1, a whole step
   above 11.4, a half step above 11.3, a whole step below 8, the fifth 15. The fifth goes a fourth below or a fifth
   above the new bass note, whichever is nearer the note before the approach, and when both are as near, the lower
   of those inside `--low` to `--high`. An approach that would fall outside `--low` to `--high`, or within a 32nd
@@ -464,6 +466,9 @@ the chords they are labelled with:
 - every note but an approach note in the octave nearest the note before it (an approach note does not count as
   that note), inside `--low` to `--high`, and held until the next note, a rest or the end of the last chord, two
   quarter notes at most
+
+These rules, and what the options below say of the line, leave out the runs of `--follow-toms`: a run and the note it
+lands on have rules of their own, given with that option.
 
 A change, in these rules, is a new bass note: `Am` to `Am7` is none, `C` to `C/E` is one. A sixteenth is a quarter
 of the drum file's ticks per quarter note, an eighth half of them and a 32nd an eighth of them, each rounded down. The
@@ -497,6 +502,40 @@ command's chart, one is refused.
 With `--push`, `--root-only`, or a rest anywhere in the chart, no approach notes are written: `--approach` is
 then 0 unless given, and a rate above 0 is refused.
 
+`--follow-toms` has the bass run down the scale with the drums' tom fills: with every one of them, with
+`--follow-toms large` only those a whole bar long, or with `--follow-toms 2` every second one, `3` every third and so
+on. A bar has a tom fill where two tom strokes or more come after its last hi-hat, ride or cymbal stroke, from the next
+beat on, and the next bar does not have one too. The hi-hat's pedal is no such stroke, strokes under 30 milliseconds
+apart count as one, and a stroke up to a 32nd note ahead of a beat or a bar line counts on it. Where the last of them is
+a stroke of a ride's bell, from the bar's second beat on, and there is no other in its beat or the beat before, it is
+part of the fill. The line is written first, as without the option, and then:
+
+- From the fill's first tom to the end of its bar, the line gives way to a run: a note on each tom and kick stroke, and
+  with `--on kick,snare` each snare stroke, 14 softer than the stroke and within 88 to 112.
+- The run goes down the scale by step onto the bass note of the next bar's chord. That is the line's own note where it
+  has one within a 32nd note of the downbeat, else one added there. Where the chart's bass note changes in the run, the
+  run's next note, or one up to a 32nd note ahead of the change, is the new bass note, and the run goes on from it toward
+  the next one, upward where the next is higher.
+- A run stays inside `--low` to `--high`, or to G3 where `--high` is not given (G4 with `--map ezbass`). Where the note it
+  lands on leaves fewer steps under the top than the run has notes, that note goes down by octaves, as far as `--low`
+  allows, until there are enough. Where there are still too few, notes repeat.
+- The scale is `--key`, read as `groovebin transform` reads a key: `E minor`, and a bare `E` is E major. Without it the
+  scale is the one on the root of the chart's first chord: minor, unless the major scale holds more of the chart's
+  notes, each counted for as long as its chord lasts.
+- Where two notes of the run would be under 75 milliseconds apart at the drum file's tempo, as in a quick fill, the run
+  plays only the strokes within a 32nd note of one of the bar's eighth notes.
+- The line stays as it was in a fill where that leaves fewer than two strokes, or two still under 75 milliseconds apart,
+  and in one where the chart has a rest in the fill or on the downbeat after it. Such a fill still counts for `2` and
+  `3`.
+- No note of a run starts in a rest: a stroke in one just ahead of the fill is played at the start of the chord after it.
+- In the drums' last bar the run heads for the chord the chart gives next, or for the last chord with `--roots-from`,
+  and no note is added after it.
+
+The report gives the scale, how many tom fills the drums have, the bars it followed and each one it left alone with the
+reason. A run's notes are in its count of notes, but not in its counts of notes on kicks and on snares, approach notes,
+pushes and mutes. Over a song `groovebin arrange` wrote, `--follow-toms large` finds the large fills it laid in, but for
+one with a tom fill in the next bar too.
+
 `--library` picks real bars from a bass library instead of the rules: an index built with a bass map and
 the chord files beside its grooves (`groovebin index <folder> --map ezbass`). Each drum bar takes the
 library bar whose onsets best meet its kicks — as `search --like` measures it — or the bar that followed the
@@ -513,9 +552,17 @@ and `--tempo` narrow the bars it picks from, and the report names each bar's sou
 
 `--roots-from` takes the chords from another bassline instead, as `groovebin roots` reads them, and prints the chart
 it used; a file that gives no chord over the drum file's bars, such as one with no note in them other than the
-keyswitches of the map `--map` names, is refused. With `--map ezbass`, `--mute` puts EZbass's loud-mute keyswitch,
-as its own "snare to mute" does, on each snare the bass leaves open: one inside the chords with no note of the line,
-keyswitches aside, starting within a 32nd note of it. `--mute` is refused with `--on kick,snare`. The `--mute`
+keyswitches of the map `--map` names, is refused. With `--map ezbass` the file is read in EZbass's keys too, so move a
+bassline for another instrument up an octave first ([Note maps](#note-maps)).
+
+With `--map ezbass`, or a `--library` whose patterns follow it, the register not given is an octave up, E2 to D4: the
+keys below A1 are EZbass's keyswitches, and it sounds every key an octave lower than other instruments do. Another bass
+sound plays that line an octave high: for one, leave `--map` out, or move a `--library` line down with `groovebin transform
+--op add:pitch=-12` and no `--map`. Of `--low` and `--high`, one given alone leaves the other at its default.
+
+With `--map ezbass`, `--mute` puts EZbass's loud-mute keyswitch on each snare the bass leaves open: one inside the
+chords with no note of the line, keyswitches aside, starting within a 32nd note of it. EZbass plays a short thud there and
+stops a note still ringing. `--mute` is refused with `--on kick,snare`. The `--mute`
 keyswitches are not notes in these rules: none is the note before another or the next note, and each ends by the
 next keyswitch, the next rest or the end of the last chord. The file holds the drum file's tempo and meter on a
 first track and the line on a second, at its PPQ. The report counts the notes on kicks, the chord changes, the
@@ -537,10 +584,12 @@ signatures were skipped, as `groovebin notes` does. The same seed and files give
 | `--on kick\|kick,snare` | the drum strokes that get a note (default `kick`); not with `--library` |
 | `--root-only` | the chord's bass note in place of the chord tones drawn by rate; not with `--library` |
 | `--push` | a note in the last eighth before a change of bass note plays the new bass note; not with `--library` |
+| `--follow-toms [large\|N]` | run down the scale with the drums' tom fills: every one, only those a whole bar long, or every Nth; not with `--library` |
+| `--key KEY` | the scale `--follow-toms` runs down (default the key of the chart's first chord) |
 | `--library DB` | pick real bars from a bass library index instead of the rules |
 | `--role ROLE` | with `--library`, only patterns of this role |
 | `--tempo RANGE` | with `--library`, only patterns in this tempo range, as `groovebin search` takes it |
-| `--low NOTE`, `--high NOTE` | the register, 12 notes or more, as note names with C4 = 60 (default E1 to D3); with a bass map it starts above the map's keyswitches |
+| `--low NOTE`, `--high NOTE` | the register, 12 notes or more, as note names with C4 = 60 (default E1 to D3, and E1 to G3 in a run of `--follow-toms`; an octave up in EZbass's map); with a bass map it starts above the map's keyswitches |
 | `--seed N` | 0 or more; without it a new seed is chosen and printed |
 | `--force` | replace an existing `--out` file |
 
@@ -713,10 +762,10 @@ print, and says so.
     groovebin generate --meter 4/4 --bars 16 --fills --role verse -o verse.mid
     groovebin generate --meter 4/4 --bars 16 --role verse -o verse.mid \
         --rhythm "kick=..x.....x.......|x.......x.x...x. snare=....x.......x..."
-    groovebin generate --follow bass.mid --follow-map ezbass --role verse --fills -o verse.mid
+    groovebin generate --follow ezbass-line.mid --follow-map ezbass --role verse --fills -o verse.mid
     groovebin generate --follow "x-x-x-x-x-x-....|x---....x-x-x-x-" --meter 4/4 --bars 8 -o verse.mid
-    groovebin generate --follow bass.mid --follow-map ezbass --follow-kick --role verse -o verse.mid
-    groovebin generate --follow bass.mid --follow-map ezbass --follow-kick --follow-hands --role chorus -o chorus.mid
+    groovebin generate --follow ezbass-line.mid --follow-map ezbass --follow-kick --role verse -o verse.mid
+    groovebin generate --follow ezbass-line.mid --follow-map ezbass --follow-kick --follow-hands --role chorus -o chorus.mid
 
 Writes a drum phrase picked bar by bar from the library: a picker over real bars, not a model. With `--rhythm` and
 with `--follow-kick`, a kick and a snare are then played over those bars. The first bar starts a pattern; each next
@@ -727,13 +776,14 @@ up to 5 ticks and velocity up to 6 (a soft kick under `--follow-kick` and a soft
 more), and each note ends by the next note of its pitch, so a reader pairs every note-off with its own note. The file
 holds the first pick's tempo, or a `--follow` file's own, and the meter, at 960 PPQ.
 
-`--rhythm` picks the bars another way: to a kick and a snare you type, as lanes the way `search --rhythm`
-reads them — a step per sixteenth, `|` between bars, each bar the meter's length, a lane of one bar playing in
-every bar, and the typed bars repeating to `--bars`. A bar is off by one step for each sixteenth where its kick,
-or its snare, differs from the lane typed; only the lanes given count, and a hands lane is refused. The phrase is
-the sequence of bars with the fewest steps off, where a change of pattern — any bar that is not the bar after
-the last pick in its own pattern — counts as one step, so one pattern plays in its own order for as long as it
-fits; among equal sequences a pattern starts on its first bar, and the seed decides the rest.
+`--rhythm` picks the bars another way: to a kick and a snare you type, as lanes the way `search --rhythm` reads them —
+a step per sixteenth, `|` between bars, each bar the meter's length, a lane of one bar playing in every bar, and the
+typed bars repeating to `--bars`. A bar is off by one step for each sixteenth where its kick, or its snare, differs
+from the lane typed; only the lanes given count, and a hands lane is refused. A groove bar that holds a tom is never
+picked; where every bar left holds one, the phrase is refused. The phrase is the sequence of bars with the fewest
+steps off, where a change of pattern — any bar that is not the bar after the last pick in its own pattern — counts as
+one step, so one pattern plays in its own order for as long as it fits; among equal sequences a pattern starts on its
+first bar, and the seed decides the rest.
 
 Then every groove bar plays each lane typed exactly, but for a stroke a fill plays onto its downbeat: the strokes of
 that drum on the lane's sixteenths stay as they are, a sixteenth of the lane no stroke of the drum is on gets one, and
@@ -742,8 +792,8 @@ the typed snare is always a snare. A stroke counts on the sixteenth nearest its 
 bar line counts on the downbeat after it, and one just ahead of the phrase's end on the downbeat of the typed rhythm's
 next bar, where nothing is added. A stroke added takes its drum's commonest note among the bar's strokes of that drum,
 left out or not, at their median velocity, counting only those at velocity 64 or more where there are any; a bar with
-no stroke of that drum takes the phrase's, and a phrase with none the map's `kick` or `snare` at velocity 100. A lane not typed plays as
-the bar does, and so do the hands, the toms and every other drum. With `--fills`, every fourth bar is still the fill
+no stroke of that drum takes the phrase's, and a phrase with none the map's `kick` or `snare` at velocity 100. A lane
+not typed plays as the bar does, and so do the hands and every other drum. With `--fills`, every fourth bar is still the fill
 nearest the groove bar it replaces. A fill plays as it is, and so does a stroke played onto its downbeat; a stroke a
 fill plays onto the next downbeat stays too, typed or not. The listing adds the strokes added and left out, and the
 changes of pattern.
@@ -883,6 +933,101 @@ the same seed, options and index give the same file. Patterns need a drum map (`
 | `--force` | replace an existing `--out` file |
 | `--db FILE` | the index file |
 
+### groovebin arrange
+
+    groovebin arrange 3f9c0a71be --sections "verse 8 | pre-chorus 8 | chorus 8" -o song.mid
+    groovebin arrange verse.mid --map addictive-drums-2 --category Metal \
+        --sections "verse 8 | pre-chorus 8 opens=4 | chorus 16 crashes=1.5 fills=8:large" -o song.mid
+
+Writes one drum beat as a song's sections, each with its own hi-hat or ride, crashes and fills. Outside the fills the
+kick, the snare and the toms stay where the beat plays them. The beat is a `.mid` file, whose notes follow `--map`, or
+a pattern id as `groovebin search` prints it.
+
+`--sections` holds the sections in order, with `|` between them. Each is a name (`intro`, `verse`, `pre-chorus`,
+`chorus`, `bridge` or `outro`), its length in bars, and any of these settings. What a section leaves out takes the
+default of its name:
+
+| Setting | Values | verse | pre-chorus | chorus | intro, bridge, outro |
+|---|---|---|---|---|---|
+| `hands=` | `closed`, `slight`, `open`, `ride` or `played` | `closed` | `slight` | `ride` | `played` |
+| `opens=` | how many bars the hi-hat opens over, at the section's end | 0 | 2 | 0 | 0 |
+| `crashes=` | crashes a bar, 0 to 4, or `played` | 0.125 | 0.25 | 0.75 | `played` |
+| `crash-velocity=` | 1 to 127 | the kick's or snare's under it, at least 108 | the same | the same | |
+| `fills=` | `N:small` or `N:large`, or both kinds with a comma between; `none`; `played` | `4:small,8:large` | the same | the same | `played` |
+
+`played` leaves that part of the section as the beat has it.
+
+**Which bars play.** A beat with as many bars as the sections together, or more, plays straight through, and what is
+past the last section is left out. A shorter one starts again at bar 1 of each section and repeats inside it; a last
+bar that holds only a hit on its downbeat is then not repeated. A stroke up to a 32nd note ahead of a bar line belongs
+to the bar it leads into. A `.mid` file that plays straight through is taken as a finished part: its fills stay in
+each section with no `fills=` of its own, and `--volumes` is `played` unless it is given. A pattern takes the
+defaults either way.
+
+**Hands.** Each hi-hat stroke, but not the pedal's, and each ride stroke becomes the section's: `closed` a closed hat,
+`slight` a slightly open one, `open` a wider one, `ride` the ride. A stroke already on a closed hat stays under
+`closed`, and one on a ride under `ride`. No stroke is added or moved. Under `slight` and `open` the pedal is left out
+of the section, and under `closed` out of its opening, fills aside, unless no other hi-hat stroke is left there once the
+crashes are in. A kit whose map has one open hat plays it for both `slight` and `open`.
+
+**Opening.** Over the section's last `opens` bars the hi-hat goes through the open hats wider than its own in equal
+shares, from the least open to the widest, and gets louder. Where the section ends in a fill, the opening ends where
+the fill starts and begins that much sooner. It goes with `hands=closed` and `hands=slight`. Where the map has one open
+hat, a closed hat opens in one step and a slightly open one only gets louder; `remap` onto such a kit does the same to
+a file already written.
+
+**Crashes.** A section gets its rate times its bars, a half rounded up: `crashes=0.25` over 8 bars is 2. They fall on
+its downbeats first, bar 1 and the bar after each fill before the others, then on its other beats, and only within 20
+milliseconds of a kick or a snare outside its fills, so a section can get fewer than it asks for; the listing gives both
+numbers. A crash takes the place of the hi-hat or ride stroke there, on the kit's two crash cymbals by turns. The beat's
+own crashes, chinas and splashes outside its fills become strokes of the section's hands: under `hands=played`, of the
+hi-hat or ride note the beat plays most, or of the ride where it plays neither. With `--volumes played` they still
+change volume: as a whole they are brought to the level of the section's own hi-hat and ride strokes, as far as 1 to 127
+allows.
+
+**Fills.** `4:small` ends every fourth bar of the section in a small fill, and where two fall on one bar the larger
+number has it. A large fill is the whole bar. A small one is the beats that last 0.9 seconds, rounded up, and at least a
+beat shorter than the bar, or a beat under that where two are left. The beat plays on until a 32nd note before the fill
+starts.
+
+The fills are the kick, snare and toms of recorded ones from the index, in the beat's meter and from within 15% of its
+tempo, and among them are paradiddles round the toms that `arrange` writes itself. It looks for recorded fills a drummer
+might play over the beat: in time with it, on two toms or more, going down the kit, and like the other fills near that
+tempo. It varies them, such as rolls, double strokes and strokes traded between the hands and the kick, and may add a
+stroke of the ride's bell where a fill leaves room for one. Fills from the beat's own group, or from a category with a
+word in common with its own, are taken alone where there are enough of them, and `--category` holds the recorded ones to
+the ones named. Where no recorded fill fits, the bar stays as it is, and the listing names it.
+
+In a section that sets its fills, a bar of the beat that ends in a fill of its own plays the last bar before it that
+does not, or where there is none the first one after it. Such a fill is where the hi-hat, ride and cymbals stop for the
+last beat or more of a bar and the snare or toms go on, so a beat with no hi-hat, ride or cymbal has no fill of its own.
+For this the hi-hat's pedal is not one of them, nor is a stroke on the downbeat of a last bar that holds nothing else.
+
+**Volumes.** With `--volumes auto`, a kick, a snare or hands with one velocity on 60% or more of their strokes take the
+velocities of a livelier take from the index, a stroke at a time: same map and meter, near the tempo, the nearest kick
+and snare. They are moved together to the drum's own level, none of them louder than that one velocity. Ghost notes and
+other soft strokes, below 64, keep theirs and are not counted in the 60%, nor are fills. Then quarter-note hats or rides
+that jump 25 or more from one stroke to the next are evened out. A fill laid in is always brought to the level of the
+section's kick and snare, as a whole, so that its accents stay.
+
+The file has one drum track in the beat's map, its tempo and its meter, at 960 PPQ. It ends with the last section, or
+with a note that rings past it. A beat that plays straight through keeps its tempo changes, with its crashes and fills
+set by the first tempo, and one that repeats with tempo changes is refused, as is a beat that changes meter. Controllers
+and other messages are not carried over, and are counted. The listing gives each section's hands, crashes and fills, the
+pattern that lent its volumes, and the seed: the same seed, beat and index write the same file.
+
+| Flag | |
+|---|---|
+| `--sections TEXT` | the sections, as above (required) |
+| `-o`, `--out FILE` | the file to write (required) |
+| `--map MAP` | the drum map a file's notes follow; required with a file, and refused with a pattern, which has its own |
+| `--track N` | read only track N of a file, counting from 1; repeat for more tracks |
+| `--category NAME` | take recorded fills from this category only, whole value, any case; repeat for more. Of takes equally near in kick and snare, one from there lends its volumes first |
+| `--volumes auto\|played` | change flat volumes, as above, or leave them (default `auto`, but `played` for a file that plays straight through) |
+| `--seed N` | 0 or more; the seed that picks the fills (default: a new one, printed) |
+| `--db FILE` | the index file. A file can be arranged with no index at all: then no fills are laid in and no volumes lent |
+| `--force` | replace an existing `--out` file |
+
 ## Note maps
 
 | Map | Source |
@@ -891,7 +1036,7 @@ the same seed, options and index give the same file. Patterns need a drum map (`
 | `addictive-drums-2` | the Addictive Drums 2 keymap published by its vendor |
 | `drum-kit-designer` | Logic Pro's Drum Kit Designer, GM Standard input mapping, from Apple's published keymap |
 | `drum-kit-designer-brushes` | Drum Kit Designer's brush snare kits, from the same keymap: the GM Standard keys and the brush keys below them |
-| `ezbass` | EZbass's key switch layout published by its vendor, and the controllers its manual reserves |
+| `ezbass` | EZbass's key switch layout published by its vendor, the controllers its manual reserves, and the keys the grooves it installs hold below that layout |
 
 Each map gives notes a term such as `hihat open`. A note translates to the destination note with
 the same term, else one whose term extends it, else the term less its last word. A choke or a
@@ -905,12 +1050,19 @@ brush key never falls back onto a strike, so remapped to a kit without brushes i
 a snare hit; a remap keeps each note's channel, which picks the hand. Drum Kit Designer's GM + ModWheel mode
 has no map: it opens the hi-hat with the mod wheel, and a translation would have to guess where open starts.
 
-`ezbass` is a bass map. It plays any pitch from 21 to 64 (A0 to E4) and names only the twelve keyswitches
-below that range (9 to 20, from polyphony to legato: a ghost note is 16, a slide up 19) and the
-controllers it reserves: 1 vibrato, 64 sustain, 67 damping. `groovebin notes --map ezbass` names each
-keyswitch; `groovebin index --map ezbass` keeps the map with a bass library, which records no drum feel
-and shows as a piano roll. A bass map and a drum map do not translate into each other, and `groovebin
-remap` takes drum maps only.
+`ezbass` is a bass map. It plays any pitch from 33 to 76 and names only the keyswitches below that range and
+the controllers it reserves: 1 vibrato, 64 sustain, 67 damping. The keyswitches are the twelve of the layout, 21 to
+32, from polyphony to legato (a loud mute is 27, a ghost note 28, a slide up 31), and four keys the grooves EZbass
+installs hold with their notes: 15 marks a loud mute, 16 a ghost note, 17 a slide down and 19 a slide up. `groovebin
+notes --map ezbass` names each keyswitch; `groovebin index --map ezbass` keeps the map with a bass library, which
+records no drum feel and shows as a piano roll. A bass map and a drum map do not translate into each other, and
+`groovebin remap` takes drum maps only.
+
+EZbass numbers its keys with C3 = 60 where groovebin's note names have C4 = 60, and its open low E is key 40, which
+groovebin calls E2. A bassline for another instrument has its low E on 28, among EZbass's keyswitches. Read such a line
+with no `--map`, and move it up an octave to play it in EZbass, also with no `--map`:
+
+    groovebin transform IN.mid -o OUT.mid --op add:pitch=12
 
 ## What a read and write keeps
 

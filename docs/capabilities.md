@@ -30,9 +30,9 @@ DAW to use it.
 - **You name the kit.** The same drum is on different notes in different kits, so groovebin has to be told which one a
   part was made for: General MIDI (`gm`), Addictive Drums 2 (`addictive-drums-2`), or Logic's Drum Kit Designer
   (`drum-kit-designer`, and `drum-kit-designer-brushes` for its brush kits). For a bassline, `ezbass` tells it which
-  keys are EZbass's keyswitches.
-- **The patterns are yours.** Finding patterns and writing drums work from a folder of MIDI files you have. groovebin
-  comes with none.
+  keys are EZbass's keyswitches, and to write in the octave EZbass plays.
+- **The patterns are yours.** Finding patterns, writing new drums and adding fills to a beat work from a folder of MIDI
+  files you have. groovebin comes with none.
 
 ## Look inside a file
 
@@ -84,8 +84,11 @@ its patterns in, and name the kit they were made for. [`search`](usage.md#groove
 
 ## Write drums
 
-These pick real bars from the patterns you indexed.
+These pick real bars from the patterns you indexed, but the first, which can start from a drum part of your own.
 
+- **A beat as a whole song.** Name the sections, and one beat plays each of them its own way: a closed hi-hat in the
+  verse, one that opens into the chorus, the ride and more crashes in the chorus, a small fill every four bars and a
+  large one every eight ([`arrange`](usage.md#groovebin-arrange)).
 - **For a section.** As many bars of verse, chorus or another section as you ask for, with a fill every fourth bar if
   you want one ([`generate`](usage.md#groovebin-generate), [`generate --fills`](usage.md#groovebin-generate)).
 - **Smoother joins.** A crash after each fill, and the bars brought to one level
@@ -104,6 +107,8 @@ These pick real bars from the patterns you indexed.
 - **Other ways to play it.** Add the snare, keep to the roots, or push
   ([`bass --on kick,snare`](usage.md#groovebin-bass), [`bass --root-only`](usage.md#groovebin-bass),
   [`bass --push`](usage.md#groovebin-bass)).
+- **With the drummer's fills.** It runs down the scale with the toms into the next chord: on every tom fill, only the
+  large ones, or every second one ([`bass --follow-toms`](usage.md#groovebin-bass)).
 - **From real bars.** Picked from an indexed bass library that keeps its chords beside each groove, as EZbass's does,
   and moved onto your chords ([`bass --library`](usage.md#groovebin-bass)).
 - **On the chords of a bassline you have** ([`bass --roots-from`](usage.md#groovebin-bass)).

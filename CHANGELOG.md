@@ -3,6 +3,39 @@
 All notable changes to this project are documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/).
 
+## [0.18.0] — 2026-12-28
+
+### Added
+- `groovebin arrange`: one drum beat, from a file or the index, written as a song's sections. Each section sets its
+  hi-hat or ride, a hat that opens into the next section, how often it crashes, and its small and large fills: recorded
+  ones from the index that suit the beat, and paradiddles round the toms. Flat volumes take those of a livelier take.
+- `groovebin bass --follow-toms`: the line runs down the scale with the drums' tom fills onto the next bar's bass note;
+  `large` or a number picks which fills, and `--key` the scale.
+- `library.arrange`: the same as library calls, in `sections` (`parse_sections`, `Section`, `NAMES`, `KEYS`, `HANDS`,
+  `OPENING`, `SIZES`, `FILLS`, `MAX_CRASHES`), `source` (`file_beat`, `pattern_beat`, `Beat`, `cut`, `Cut`,
+  `DEFAULT_BPM`) and `arrange` (`arrange`, `arranged_song`, `as_own_part`, `Arranged`, `VOLUMES`).
+- `library.bass_toms`: `follow_toms` lays the runs over a finished `BassLine` and tells of them in a `TomRuns`,
+  `tom_fills` finds a drum part's `TomFill`s and `chart_key` gives a chart's scale (`RUN_TOP`, `SOFTER`, `QUIETEST`,
+  `LOUDEST`, `FLAM`, `CLOSEST`, `MIN_TOMS`).
+- `library.bass_rules.BassLine.origins`: what each counted note of a line came from; `counted` takes the counts from it.
+- `library.generate.ended`: notes ending by the next of their pitch.
+- `library.bass_drums.bass_register`: the register a bassline is written in under a bass map, with its type `Register`.
+
+### Changed
+- The `ezbass` map has EZbass's keys where the instrument plays them, an octave above where it had them: keyswitches on
+  21 to 32, notes on 33 to 76, and names for the keys 15, 16, 17 and 19 that its own grooves hold. Every command that
+  takes the map reads keys 21 to 32 as keyswitches, not notes.
+- `bass --map ezbass`, and `bass --library` with a library in that map, write E2 to D4 where no register is given, in
+  place of E1 to D3, where the lowest notes were EZbass's keyswitches. A register that reaches key 32 is refused.
+- `bass --mute` writes key 27, which sounds a mute, in place of key 15, which is silent. `transform --op add:pitch=12`,
+  with no `--map`, brings a line the rules wrote with `--map ezbass` and no `--low` or `--high` in an earlier release to
+  the right keys, its mutes too. For a line from a library, run `bass --library` again.
+- `library.bass_drums.bass_by_rules` and `bass_from_library` take None for either end of `register`, their default for
+  both.
+- `groovebin generate --rhythm` and `library.drum_picker.pick_drums` never pick a groove bar that holds a tom, and refuse
+  a pool where every bar holds one. Fills keep their toms. The same seed can give another phrase than 0.17.1's.
+- `library.drum_picker.least_cost` takes costs as floats: a bar at infinity is never picked.
+
 ## [0.17.1] — 2026-12-24
 
 ### Added

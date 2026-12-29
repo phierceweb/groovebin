@@ -82,7 +82,8 @@ notes and how many fall on a kick.
 
 Open `drums.mid` and `bass.mid` in Logic Pro or any DAW, the drums on a drum instrument and the bass on a bass. For
 Addictive Drums 2 or Drum Kit Designer, `remap` the drums to that kit first (`--to drum-kit-designer`), as in the
-first recipe; `--map ezbass` already wrote the bass in EZbass's map. A General MIDI player plays channel 10, where a
+first recipe; `--map ezbass` already wrote the bass for EZbass. Any other bass sound plays that file an octave high: leave
+`--map ezbass` out for one. A General MIDI player plays channel 10, where a
 General MIDI drum file keeps its notes, as a drum kit; give the bass track a bass sound.
 
 ## Adding a recipe

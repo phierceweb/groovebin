@@ -6,6 +6,8 @@ import random
 from collections import Counter
 from dataclasses import replace
 
+import pytest
+
 from doc_sentences import CHANGELOG_0_12_0, holds, section
 
 from groovebin.events import Note
@@ -83,6 +85,29 @@ def test_a_line_with_no_notes_is_refused_and_only_where_no_stroke_that_gets_a_no
             assert line.approaches == 0, number
     counts = refused, written, on_an_end, just_inside, just_before
     assert refused >= 150 and written >= 1000 and on_an_end >= 3 and just_inside >= 100 and just_before >= 20, counts
+
+
+def test_with_no_register_given_a_bass_map_writes_the_line_written_without_one_over_its_keyswitches():
+    """An octave up under `ezbass`, whose low E is key 40, with every option that changes a line."""
+    reached = Counter()
+    for number in range(3000):
+        meters, bars, given, drums, snares = generated(number)
+        rng = random.Random(-number)
+        options = dict(drum_map="gm", meters=meters, chart=given, seed=number, snares=snares, push=rng.random() < 0.2,
+                       root_only=rng.random() < 0.2)
+        mute = not snares and rng.random() < 0.5
+        try:
+            plain = bass_by_rules(drums, **options)
+        except ValueError as e:
+            with pytest.raises(ValueError) as caught:
+                bass_by_rules(drums, bass_map=EZBASS, mute=mute, **options)
+            assert str(caught.value) == str(e), number
+            continue
+        over = bass_by_rules(drums, bass_map=EZBASS, mute=mute, **options)
+        assert [n for n in over.notes if n.pitch != 27] == [replace(n, pitch=n.pitch + 12) for n in plain.notes], number
+        assert sum(n.pitch == 27 for n in over.notes) == over.mutes and all(40 <= n.pitch <= 62 or n.pitch == 27 for n in over.notes)
+        reached.update({"mutes": over.mutes > 0, "snares": snares, "low": min(n.pitch for n in plain.notes) <= 32, "lines": 1})
+    assert min(reached[k] for k in ("mutes", "snares", "low")) >= 200 and reached["lines"] >= 2000, reached
 
 
 def uncovered(spans, meters, bars):

@@ -11,9 +11,8 @@ U, C, D, A = "docs/usage.md", "CHANGELOG.md", "bass_line", "docs/api.md"
 A_CHANGE = "A change, in these rules, is a new bass note: `Am` to `Am7` is none, `C` to `C/E` is one."
 A_REST = ("A `-` or `N.C.` in the chart, written exactly so, is a rest: it takes a chord's share of its bar (`| A5 - |` is "
           "half a bar of A5 and half a bar of rest), and no note starts or rings in it, whatever the drums play there.")
-SNARE_OPEN = ("With `--map ezbass`, `--mute` puts EZbass's loud-mute keyswitch, as its own \"snare to mute\" does, on "
-              "each snare the bass leaves open: one inside the chords with no note of the line, keyswitches aside, "
-              "starting within a 32nd note of it.")
+SNARE_OPEN = ("With `--map ezbass`, `--mute` puts EZbass's loud-mute keyswitch on each snare the bass leaves open: one "
+              "inside the chords with no note of the line, keyswitches aside, starting within a 32nd note of it.")
 UNITS = ("A sixteenth is a quarter of the drum file's ticks per quarter note, an eighth half of them and a 32nd an "
          "eighth of them, each rounded down.")
 SNAP = ("A note that a stroke in the chords would put within a 32nd note of any of these is played there instead: the "

@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import pytest
 from bass_cli_fixture import BAR, METER, TEMPO, drums, run
 from doc_sentences import CHANGELOG_0_12_0, holds, section
+from line_break_cases import CASES, NAMED
 from pw_foundation.exceptions import InvalidInputError
 
 from groovebin import _files, cli
@@ -59,86 +60,6 @@ def world(root, brk):
     return n
 
 
-CASES = {
-    "notes": lambda n: ["notes", n.f],
-    "remap": lambda n: ["remap", n.f, "--from", "gm", "--to", "addictive-drums-2", "-o", n.o],
-    "feel": lambda n: ["feel", n.f, "--from", n.r, "--map", "gm", "-o", n.o],
-    "search": lambda n: ["search", "--like", n.r, "--like-map", "gm", "--db", n.db],
-    "search --failed": lambda n: ["search", "--failed", "--db", n.db],
-    "index": lambda n: ["index", n.lib, "--map", "gm", "--db", n.db2],
-    "generate": lambda n: ["generate", "--db", n.db, "--meter", "4/4", "--bars", "1", "--seed", "1", "-o", n.o],
-    "generate --follow": lambda n: ["generate", "--follow", n.r, "--db", n.db, "--seed", "1", "-o", n.o],
-    "generate --follow-kick": lambda n: ["generate", "--follow", n.r, "--follow-kick", "--db", n.db, "--seed", "1", "-o", n.o],
-    "generate --follow-hands": lambda n: ["generate", "--follow", n.r, "--follow-kick", "--follow-hands", "--db", n.db,
-                                          "--seed", "1", "-o", n.o],
-    "anchors": lambda n: ["anchors", n.r, "--map", "gm"],
-    "tempo": lambda n: ["tempo", n.f],
-    "tempo --set": lambda n: ["tempo", n.f, "--set", "100@1", "-o", n.o],
-    "key": lambda n: ["key", n.b],
-    "key --set": lambda n: ["key", n.b, "--set", "A minor@1", "-o", n.o],
-    "roots": lambda n: ["roots", n.b, "-o", n.o],
-    "analyze": lambda n: ["analyze", n.b, "--drums", n.r, "--drum-map", "gm"],
-    "bass": lambda n: ["bass", "--drums", n.r, "--drum-map", "gm", "--chords", "C", "--seed", "1", "-o", n.o],
-    "bass --roots-from": lambda n: ["bass", "--drums", n.r, "--drum-map", "gm", "--roots-from", n.b, "--seed", "1",
-                                    "-o", n.o],
-    "transform": lambda n: ["transform", n.b, "-o", n.o, "--op", f"add:velocity=1{n.space}", "--preset",
-                            f"staccato=50{n.space}"],
-    "show": lambda n: ["show", n.id, "--db", n.db],
-    "malformed: an argument the command does not take": lambda n: ["notes", n.f, n.x],
-    "refused: tempo --set at bar 0": lambda n: ["tempo", n.f, "--set", f"100@0{n.x[1:]}", "-o", n.o],
-    "refused: tempo --ramp from bar 0": lambda n: ["tempo", n.f, "--ramp", f"0{n.x[1:]}-2:100-120", "-o", n.o],
-    "refused: key --set at bar 0": lambda n: ["key", n.b, "--set", f"A minor@0{n.x[1:]}", "-o", n.o],
-    "refused: tempo --set": lambda n: ["tempo", n.f, "--set", n.x, "-o", n.o],
-    "refused: tempo --ramp": lambda n: ["tempo", n.f, "--ramp", n.x, "-o", n.o],
-    "refused: key --set": lambda n: ["key", n.b, "--set", n.x, "-o", n.o],
-    "refused: a missing file": lambda n: ["notes", n.missing],
-    "refused: a file that is not MIDI": lambda n: ["notes", n.csv],
-    "refused: --like a missing file": lambda n: ["search", "--like", n.missing, "--like-map", "gm", "--db", n.db],
-    "refused: -o the input": lambda n: ["remap", n.f, "--from", "gm", "--to", "addictive-drums-2", "-o", n.f],
-    "refused: -o exists": lambda n: ["transform", n.b, "-o", n.kept, "--op", "add:velocity=1"],
-    "refused: --like with no map": lambda n: ["search", "--like", n.r, "--db", n.db],
-    "refused: --op": lambda n: ["transform", n.b, "-o", n.o, "--op", n.x],
-    "refused: show": lambda n: ["show", n.inner, "--db", n.db],
-    "refused: a track not in the file": lambda n: ["notes", n.f, "--track", "9"],
-    "refused: remap --track": lambda n: ["remap", n.f, "--from", "gm", "--to", "addictive-drums-2", "-o", n.o,
-                                         "--track", "9"],
-    "refused: feel --track": lambda n: ["feel", n.f, "--from", n.r, "--map", "gm", "-o", n.o, "--track", "9"],
-    "refused: transform --track": lambda n: ["transform", n.b, "-o", n.o, "--op", "add:velocity=1", "--track", "9"],
-    "refused: analyze --drum-track": lambda n: ["analyze", n.b, "--drums", n.r, "--drum-map", "gm", "--drum-track", "9"],
-    "refused: analyze --track": lambda n: ["analyze", n.b, "--drums", n.r, "--drum-map", "gm", "--track", "9"],
-    "refused: key --track": lambda n: ["key", n.b, "--track", "9"],
-    "refused: anchors --track": lambda n: ["anchors", n.r, "--map", "gm", "--track", "9"],
-    "refused: roots --track": lambda n: ["roots", n.b, "--track", "9"],
-    "refused: bass --drum-track": lambda n: ["bass", "--drums", n.r, "--drum-map", "gm", "--chords", "C", "--drum-track",
-                                             "9", "-o", n.o],
-    "refused: generate --follow-track": lambda n: ["generate", "--follow", n.r, "--follow-track", "9", "-o", n.o],
-    "refused: generate --follow with no notes": lambda n: ["generate", "--follow", n.empty, "-o", n.o],
-    "refused: generate --follow a missing file": lambda n: ["generate", "--follow", n.missing, "-o", n.o],
-    "refused: generate --follow-kick in 3/4": lambda n: ["generate", "--follow", n.waltz, "--follow-kick", "-o", n.o],
-    "refused: generate --follow a lane": lambda n: ["generate", "--follow", n.inner, "--meter", "4/4", "-o", n.o],
-    "refused: --roots-from with no notes": lambda n: ["bass", "--drums", n.r, "--drum-map", "gm", "--roots-from",
-                                                      n.empty, "-o", n.o],
-    "refused: index --csv": lambda n: ["index", "--csv", n.csv, "--map", "gm", "--db", n.db2],
-    "refused: index into the folder it reads": lambda n: ["index", n.lib, "--map", "gm", "--db", n.lib / n.db2.name],
-    "refused: index over the CSV it reads": lambda n: ["index", "--csv", n.csv, "--map", "gm", "--db", n.csv],
-    "refused: index over a file that is not an index": lambda n: ["index", n.lib, "--map", "gm", "--db", n.f],
-    "refused: index no folder": lambda n: ["index", n.missing, "--map", "gm", "--db", n.db2],
-    "refused: index no CSV": lambda n: ["index", "--csv", n.missing, "--map", "gm", "--db", n.db2],
-    "refused: search no index": lambda n: ["search", "--db", n.missing],
-    "refused: search a file that is not an index": lambda n: ["search", "--db", n.f],
-}
-NAMED = {   # a refusal that names a file from the command line by the name stdout shows it by
-    "refused: a track not in the file": lambda n: n.f.name, "refused: remap --track": lambda n: n.f.name,
-    "refused: feel --track": lambda n: n.f.name, "refused: transform --track": lambda n: n.b.name,
-    "refused: analyze --drum-track": lambda n: n.r.name, "refused: --roots-from with no notes": lambda n: n.empty.name,
-    "refused: analyze --track": lambda n: n.b.name, "refused: key --track": lambda n: n.b.name,
-    "refused: anchors --track": lambda n: n.r.name, "refused: roots --track": lambda n: n.b.name,
-    "refused: bass --drum-track": lambda n: n.r.name, "refused: generate --follow-track": lambda n: n.r.name,
-    "refused: generate --follow with no notes": lambda n: n.empty.name,
-    "refused: generate --follow-kick in 3/4": lambda n: n.waltz.name,
-}
-
-
 def typed(arg):
     """A path as a user might type it, with ``/./`` before its last part, so ``pathlib`` writes it otherwise."""
     return f"{arg.parent}/./{arg.name}" if isinstance(arg, Path) else arg
@@ -151,7 +72,7 @@ def outcome(capsys, root, brk, case):
     """The case's exit status, stdout and stderr, the file name ``NAMED`` gives, its arguments as typed, every name the
     index it reads holds, and the positions of the arguments that are paths."""
     n, names = world(root, brk), set()
-    if case.startswith(("index", "search", "show", "generate", "refused: --like", "refused: show")):
+    if case.startswith(("index", "search", "show", "generate", "arrange", "refused: --like", "refused: show")):
         assert run(capsys, "index", typed(n.lib), "--map", "gm", "--db", typed(n.db))[0] == 0
         with sqlite3.connect(n.db) as con:
             n.id = con.execute("SELECT id FROM beats WHERE error IS NULL").fetchone()[0]

@@ -67,7 +67,7 @@ def test_with_no_signature_the_key_is_estimated_from_the_transformed_tracks_note
 
 
 def test_a_bass_maps_keyswitches_are_left_out_of_the_estimate():
-    line = Part(PPQ, [*C_MAJOR, note(0, 18, length=16 * BAR)])
+    line = Part(PPQ, [*C_MAJOR, note(0, 30, length=16 * BAR)])
     assert transform_song(song(line), TO_D, tracks=[0], bass_map=EZBASS).keys == Scale(0)
     assert transform_song(song(line), TO_D, tracks=[0]).keys != Scale(0)
 

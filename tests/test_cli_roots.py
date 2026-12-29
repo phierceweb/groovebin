@@ -100,9 +100,9 @@ def test_a_bassline_of_zero_length_notes_names_no_root(tmp_path, capsys):
 
 def test_an_octave_that_puts_a_root_on_a_bass_maps_keyswitch_is_refused(tmp_path, capsys):
     f, out = line(tmp_path / "b.mid", (0, BAR, 45), (BAR, BAR, 41)), tmp_path / "roots.mid"
-    rc, _text, err = run(capsys, "roots", f, "--map", "ezbass", "-o", out, "--octave", "0")
-    assert rc == 1 and "--octave 0 puts roots on ezbass keyswitches: 17;" in err and not out.exists()
-    assert run(capsys, "roots", f, "--map", "ezbass", "-o", out, "--octave", "1")[0] == 0
+    rc, _text, err = run(capsys, "roots", f, "--map", "ezbass", "-o", out, "--octave", "1")
+    assert rc == 1 and "--octave 1 puts roots on ezbass keyswitches: 29;" in err and not out.exists()
+    assert run(capsys, "roots", f, "--map", "ezbass", "-o", out)[0] == 0
 
 
 ZERO_NUMERATOR = Event(0, b"\xff\x58\x04\x00\x02\x18\x08")

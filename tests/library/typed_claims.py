@@ -21,7 +21,7 @@ COUNTED = ("A stroke counts on the sixteenth nearest its start, so one played ju
 ADDED = ("A stroke added takes its drum's commonest note among the bar's strokes of that drum, left out or not, at "
          "their median velocity, counting only those at velocity 64 or more where there are any; a bar with no stroke "
          "of that drum takes the phrase's, and a phrase with none the map's `kick` or `snare` at velocity 100.")
-REST = "A lane not typed plays as the bar does, and so do the hands, the toms and every other drum."
+REST = "A lane not typed plays as the bar does, and so do the hands and every other drum."
 STILL = "With `--fills`, every fourth bar is still the fill nearest the groove bar it replaces."
 FILLS = ("A fill plays as it is, and so does a stroke played onto its downbeat; a stroke a fill plays onto the next "
          "downbeat stays too, typed or not.")
@@ -31,7 +31,8 @@ MOVED = ("Timing moves up to 5 ticks and velocity up to 6 (a soft kick under `--
          "own note.")
 JOINS = ("With `--rhythm` and with `--follow-kick`, `--level` works on the bars before the kick and snare are played over "
          "them, and so does `--crash` with `--rhythm`.")
-SENTENCES = (EXACT, SIDESTICK, COUNTED, ADDED, REST, STILL, FILLS, LISTING, MOVED, JOINS)
+NO_TOM = "A groove bar that holds a tom is never picked; where every bar left holds one, the phrase is refused."
+SENTENCES = (EXACT, SIDESTICK, COUNTED, ADDED, REST, STILL, FILLS, LISTING, MOVED, JOINS, NO_TOM)
 CHANGE = ("`generate --rhythm` plays the typed kick and snare exactly in every groove bar, over the picked bars' hands, "
           "toms and other drums, with no sidestick where a snare lane is typed; its listing gives the strokes added and "
           "left out in place of the steps off.")

@@ -62,12 +62,51 @@ def test_roots_from_notes_too_short_for_the_drums_ppq_read_the_same_doubled_on_a
 def test_the_register_and_mutes_with_the_ezbass_map(tmp_path, capsys):
     out = tmp_path / "bass.mid"
     rc, text, _err = run(capsys, "bass", "--drums", drums(tmp_path / "d.mid"), "--drum-map", "gm", "--chords", "Am",
-                         "--map", "ezbass", "--mute", "--low", "E1", "--high", "E2", "--seed", 2, "-o", out)
+                         "--map", "ezbass", "--mute", "--low", "A2", "--high", "A3", "--seed", 2, "-o", out)
     notes = bass_notes(out)
-    played = [n for n in notes if n.pitch >= 21]
-    assert rc == 0 and all(28 <= n.pitch <= 40 for n in played)
-    assert sorted(n.tick for n in notes if n.pitch == 15) == [960, 2880, BAR + 960, BAR + 2880]
+    played = [n for n in notes if n.pitch != 27]
+    assert rc == 0 and played and all(45 <= n.pitch <= 57 for n in played)
+    assert sorted(n.tick for n in notes if n.pitch == 27) == [960, 2880, BAR + 960, BAR + 2880]
     assert "4 snare mute(s)" in text.splitlines()[0]
+
+
+CHART = "| Em | G | A | C |"
+
+
+@pytest.mark.parametrize("extra", [(), ("--mute",), ("--follow-toms",)], ids=["the rules", "with mutes", "with runs"])
+def test_with_no_register_given_the_ezbass_map_writes_the_same_line_an_octave_up(tmp_path, capsys, extra):
+    """Bar 2 holds a tom fill from beat 3 and an open snare."""
+    toms = tuple(Note(BAR + t, 120, 10, 48, 100) for t in (1920, 2400, 2880, 3360))
+    hats = tuple(Note(b * BAR, 120, 10, 42, 80) for b in range(4))
+    beat = tuple(Note(b * BAR + t, 120, 10, p, 100) for b in range(4) for t, p in ((0, 36), (960, 38), (1920, 36)))
+    (tmp_path / "d.mid").write_bytes(write(Song(960, 0, (Part(960, (*beat, *hats, *toms), (TEMPO, METER)),))))
+    lines = {}
+    for name, flags in (("plain", ()), ("ezbass", ("--map", "ezbass")), ("typed", ("--map", "ezbass", "--low", "E2", "--high",
+                        "G4" if extra == ("--follow-toms",) else "D4"))):
+        if name == "plain" and extra == ("--mute",):
+            continue
+        rc, _text, err = run(capsys, "bass", "--drums", tmp_path / "d.mid", "--drum-map", "gm", "--chords", CHART, *flags, *extra,
+                             "--seed", 3, "-o", tmp_path / f"{name}.mid")
+        assert (rc, err) == (0, "")
+        lines[name] = [(n.tick, n.length, n.pitch, n.velocity) for n in bass_notes(tmp_path / f"{name}.mid") if n.pitch != 27]
+    if "plain" in lines:
+        assert lines["ezbass"] == [(t, length, p + 12, v) for t, length, p, v in lines["plain"]]
+    if extra != ("--follow-toms",):
+        assert lines["ezbass"] == lines["typed"]
+    assert min(p for *_, p, _v in lines["ezbass"]) >= 40
+
+
+@pytest.mark.parametrize(("ends", "register"), [(("--low", "A2"), (45, 62)), (("--high", "E3"), (40, 52)), ((), (40, 62))],
+                         ids=["the low end alone", "the high end alone", "neither"])
+@pytest.mark.parametrize("path", ["by rules", "from the library", "from the library, no --map"])
+def test_one_end_given_alone_keeps_the_other_ends_default(tmp_path, capsys, bass_library, path, ends, register):
+    capsys.readouterr()
+    base = ("bass", "--drums", drums(tmp_path / "d.mid", bars=8), "--drum-map", "gm", "--chords", CHART, "--seed", 5,
+            *(() if path == "from the library, no --map" else ("--map", "ezbass")),
+            *(() if path == "by rules" else ("--library", bass_library)))
+    assert run(capsys, *base, *ends, "-o", tmp_path / "a.mid")[0] == 0
+    assert run(capsys, *base, "--low", register[0], "--high", register[1], "-o", tmp_path / "b.mid")[0] == 0
+    assert bass_notes(tmp_path / "a.mid") == bass_notes(tmp_path / "b.mid")
 
 
 @pytest.mark.parametrize(("text", "number"), [("E1", 28), ("C4", 60), ("Bb0", 22), ("c#2", 37), ("40", 40)])
@@ -103,8 +142,8 @@ def test_a_line_from_the_library_re_voiced_onto_the_chart(tmp_path, capsys, bass
     lines = text.splitlines()
     assert lines[0] == "bass over 2 bar(s) of d.mid from the library: 4 note(s), 2 keyswitch(es)"
     assert lines[1].startswith("  bar 1  ") and "0 onset step(s) from the kicks" in lines[1]
-    played = [(n.tick, n.pitch) for n in bass_notes(out) if n.pitch >= 21]
-    assert played == [(0, 45), (1920, 40), (BAR, 41), (BAR + 1920, 36)]
+    played = [(n.tick, n.pitch) for n in bass_notes(out) if n.pitch >= 33]
+    assert played == [(0, 45), (1920, 40), (BAR, 41), (BAR + 1920, 48)]
     (track,) = [t for t in read(out.read_bytes()).tracks if t.notes]
     assert [e.tick for e in track.events if e.kind == "control"] == [0, BAR]
 

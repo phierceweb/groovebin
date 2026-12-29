@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .library.bass_toms import TomRuns
 from .library.bassline import BassReport
 from .library.show import note_name
 
@@ -17,6 +18,17 @@ def written(drums: str, bars: int, line) -> str:
             f"{snares}{line.on_changes} chord change(s), {line.approaches} approach note(s)")
     text += "" if line.pushes is None else f", {line.pushes} push(es)"
     return text + (f", {line.mutes} snare mute(s)" if line.mutes else "")
+
+
+def followed(runs: TomRuns) -> list[str]:
+    """The fills `--follow-toms` ran with, and each one asked for that it left alone."""
+    if not runs.fills:
+        return ["tom fills: none in the drums"]
+    bars = ", ".join(f"bar {bar} ({notes} notes)" for bar, notes in runs.runs)
+    return [f"tom fills: {runs.fills} in the drums, {runs.asked} asked for, {len(runs.runs)} followed down {runs.key}"
+            + (f": {bars}" if bars else ""),
+            *(f"  bar {bar} left alone: " + ("a rest in the chart there or on the downbeat after it" if gap is None else
+                                            f"two of its notes would be {gap} ms apart, under 75") for bar, gap in runs.left)]
 
 
 def from_library(drums: str, bars: int, notes: int, keyswitches: int) -> str:

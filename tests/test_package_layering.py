@@ -14,7 +14,7 @@ BOUNDARY = 3
 RANKS = {
     "cli": BOUNDARY, "_parsers": BOUNDARY, "_parsers_library": BOUNDARY, "_arguments": BOUNDARY, "_views": BOUNDARY,
     "_files": BOUNDARY, "_follow": BOUNDARY,
-    "_commands_library": BOUNDARY,
+    "_commands_library": BOUNDARY, "_commands_arrange": BOUNDARY, "_parsers_arrange": BOUNDARY,
     "_commands_bass": BOUNDARY, "_commands_timing": BOUNDARY, "_commands_transform": BOUNDARY, "_commands_diff": BOUNDARY,
     "library": 2,
     "maps": 1, "transforms": 1, "harmony": 1, "compare": 1,

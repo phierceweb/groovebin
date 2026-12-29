@@ -9,6 +9,7 @@ import random
 from collections.abc import Mapping, Sequence
 
 from . import groove
+from .beat import toms
 from .generate import FILL_EVERY, Bar, Pick, Pool, nearest
 from .index import MAX_BARS
 from .pattern import SIXTEENTH, bar_ticks
@@ -18,10 +19,10 @@ CHANGE = 1
 KICK, SNARE = groove.VOICES.index("kick"), groove.VOICES.index("snare")
 
 
-def least_cost(pool: Pool, costs: Sequence[Sequence[int]], rng: random.Random, *, change: int,
+def least_cost(pool: Pool, costs: Sequence[Sequence[float]], rng: random.Random, *, change: int,
                after: Sequence[Mapping[int, Sequence[int]]] | None = None, first_only: bool = False) -> list[Bar]:
     """One pool bar per entry of ``costs``, which gives each of ``pool.bars`` its cost there: the sequence with the
-    least total, where a bar that is not the one after the bar before it in its own pattern costs ``change``; among
+    least total, where infinity keeps a bar out of that place and a bar that is not the one after the bar before it in its own pattern costs ``change``; among
     sequences of equal cost, the one entering fewer patterns past their first bar, then the one ``rng`` favours.
     With ``after``, a bar that follows one whose ``carried`` is not 0 costs ``after[entry][carried]`` in place of
     ``costs[entry]``. With ``first_only`` a pattern is entered at its first bar only, at the start and after a
@@ -68,11 +69,12 @@ def least_cost(pool: Pool, costs: Sequence[Sequence[int]], rng: random.Random, *
 
 def pick_drums(pool: Pool, bars: int, rng: random.Random, *, fills: bool = False, rhythm: Sequence[groove.Bar],
                voices: Sequence[int]) -> list[Pick]:
-    """``bars`` picks for ``rhythm``, its bars repeating, read on the ``voices`` given (kick, snare or both). Each
-    step where a bar's lane differs from the typed one costs 1, and so does each bar that is not the one after the
-    pick before it in its own pattern; among sequences of equal cost, the one entering fewer patterns past their
-    first bar, then the one ``rng`` favours. With ``fills`` every fourth bar is the fill nearest the bar it
-    replaces, as `generate` picks it. A pick's distance is its steps off."""
+    """``bars`` picks for ``rhythm``, its bars repeating, read on the ``voices`` given (kick, snare or both). A groove
+    bar that holds a tom is never picked, and a pool with no other is refused. Each step where a bar's lane differs from
+    the typed one costs 1, and so does each bar that is not the one after the pick before it in its own pattern; among
+    sequences of equal cost, the one entering fewer patterns past their first bar, then the one ``rng`` favours. With
+    ``fills`` every fourth bar is the fill nearest the bar it replaces, as `generate` picks it. A pick's distance is
+    its steps off."""
     if not 1 <= bars <= MAX_BARS:
         raise ValueError(f"a phrase of {bars} bar(s): 1 to {MAX_BARS}")
     check(rhythm, voices, pool.sig)
@@ -80,7 +82,12 @@ def pick_drums(pool: Pool, bars: int, rng: random.Random, *, fills: bool = False
     lane = (1 << steps) - 1
     care = (lane if KICK in voices else 0) | (lane << steps if SNARE in voices else 0)
     targets = [(typed.kick | typed.snare << steps) & care for typed in rhythm]
-    off = [[((b.onsets ^ t) & care).bit_count() for b in pool.bars] for t in targets]
+    held = [any(n.pitch in toms(b.map) for n in b.notes) for b in pool.bars]
+    if all(held):
+        raise ValueError(f"every bar of the {len(pool.patterns)} pattern(s) holds a tom: a typed rhythm is picked from bars "
+                         "without one")
+    off = [[math.inf if tom else ((b.onsets ^ t) & care).bit_count() for b, tom in zip(pool.bars, held, strict=True)]
+           for t in targets]
     path = least_cost(pool, [off[k % len(targets)] for k in range(bars)], rng, change=CHANGE)
     picks = []
     for k, bar in enumerate(path):

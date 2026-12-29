@@ -103,7 +103,7 @@ def test_follows_bars_run_to_the_bar_the_songs_last_note_ends_in():
     ([note(BAR - 480, 60, length=2 * BAR), Note(BAR - 480, 2 * BAR, 2, 64, 80)], "| C | C | C |", "| C | F | Am |", None,
      (0, 1, 0, 0)),
     ([note(0, 63), note(0, 64), Note(0, 240, 2, 64, 80)], "| C |", "| Am |", None, (0, 0, 1, 0)),
-    ([note(0, 60)], "| C |", "| F |", EZBASS, (0, 0, 0, 1)),
+    ([note(0, 72)], "| C |", "| F |", EZBASS, (0, 0, 0, 1)),
 ], ids=["anticipated", "ringing", "doubled", "folded"])
 def test_each_of_follows_four_counts_comes_back_in_its_own_place(notes, source, target, kit, kept):
     """Each input makes one count alone: a note a 32nd before a change, a note held into a chord it is not in, two
